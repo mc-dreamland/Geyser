@@ -57,7 +57,7 @@ import org.geysermc.mcprotocollib.protocol.data.game.entity.player.ResolvablePro
 import java.awt.*;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -72,8 +72,7 @@ public class SkinManager {
         .expireAfterAccess(1, TimeUnit.HOURS)
         .build();
     private static final UUID EMPTY_UUID = new UUID(0L, 0L);
-    public static final GameProfile EMPTY_PROFILE = new GameProfile((UUID) null, null);
-    public static final ResolvableProfile EMPTY_RESOLVABLE_PROFILE = new ResolvableProfile(EMPTY_PROFILE, null, null, null, null, false);
+    private static final Map<ResolvableProfile, CompletableFuture<GameProfile>> requestedProfiles = new ConcurrentHashMap<>();
 
     static final String GEOMETRY = new String(FileUtils.readAllBytes("bedrock/geometries/geo.json"), StandardCharsets.UTF_8);
 
@@ -181,7 +180,9 @@ public class SkinManager {
         SkinGeometry geometry = skinData.geometry();
         Color color = session.getWaypointCache().getWaypointColor(entity.getUuid()).orElse(Color.WHITE);
 
-        if (entity.getUuid().equals(session.getPlayerEntity().getUuid())) {
+        boolean self = entity.getUuid().equals(session.getPlayerEntity().getUuid());
+        boolean modern = GameProtocol.is1_21_130orHigher(session.protocolVersion());
+        if (self || (modern && !entity.isListed())) {
             PlayerListPacket.Entry updatedEntry = buildEntryManually(
                 session,
                 entity.getUuid(),
@@ -193,7 +194,13 @@ public class SkinManager {
                 color
             );
 
-            if (GameProtocol.isV860(session)) {
+            if (modern) {
+                session.scheduleInEventLoop(() -> {
+                    if (!session.isClosed() && (self || entity.isValid())) {
+                        PlayerListUtils.sendSkinUsingPlayerList(session, updatedEntry, entity, self || entity.isListed());
+                    }
+                }, 100, TimeUnit.MILLISECONDS);
+            } else if (GameProtocol.isV860(session)) {
                 session.ensureInEventLoop(() -> PlayerListUtils.sendPlayerListAddAndConfirmSkinInEventLoop(session, updatedEntry));
             } else {
                 PlayerListUtils.sendPlayerListAddAndConfirmSkin(session, updatedEntry);
@@ -244,6 +251,7 @@ public class SkinManager {
             .fullSkinId(skinId)
             .persona(false)
             .geometryDataEngineVersion(session.getClientData().getGameVersion())
+            .overridingPlayerAppearance(true)
             .build();
     }
 
@@ -269,42 +277,31 @@ public class SkinManager {
             return CompletableFuture.completedFuture(cached);
         }
 
-        // The resolvable profile is dynamic - server wants the client (us) to retrieve the full GameProfile
-        // from Mojang's API
-
-        // The partial profile *should* always have either a name or a UUID, not both
-        CompletableFuture<GameProfile> completedProfileFuture;
-        if (partial.getName() != null) {
-            completedProfileFuture = SkinProvider.requestUUIDFromUsername(partial.getName())
-                .thenApply(uuid -> new GameProfile(uuid, partial.getName()));
-        } else {
-            completedProfileFuture = SkinProvider.requestUsernameFromUUID(partial.getId())
-                .thenApply(name -> new GameProfile(partial.getId(), name));
-        }
-
-        return completedProfileFuture
-            .thenCompose(nameAndUUID -> {
-                // Fallback to partial if anything goes wrong - should replicate vanilla Java client behaviour
-                if (nameAndUUID.getId() == null || nameAndUUID.getName() == null) {
-                    return CompletableFuture.completedFuture(partial);
-                }
-
-                return SkinProvider.requestTexturesFromUUID(nameAndUUID.getId())
-                    .thenApply(encoded -> {
-                        if (encoded == null) {
-                            return partial;
+        var pending = requestedProfiles.computeIfAbsent(profile, resolvableProfile -> {
+            CompletableFuture<GameProfile> future = (partial.getName() != null
+                    ? SkinProvider.requestUUIDFromUsername(partial.getName()).thenApply(uuid -> new GameProfile(uuid, partial.getName()))
+                    : SkinProvider.requestUsernameFromUUID(partial.getId()).thenApply(name -> new GameProfile(partial.getId(), name))
+                ).thenCompose(nameAndUUID -> {
+                        if (nameAndUUID.getId() == null || nameAndUUID.getName() == null) {
+                            return CompletableFuture.completedFuture(partial);
                         }
 
-                        List<GameProfile.Property> properties = new ArrayList<>();
-                        properties.add(new GameProfile.Property("textures", encoded));
-                        nameAndUUID.setProperties(properties);
-                        return nameAndUUID;
+                        return SkinProvider.requestTexturesFromUUID(nameAndUUID.getId())
+                            .thenApply(encoded -> {
+                                if (encoded == null) return partial;
+                                nameAndUUID.setProperties(List.of(new GameProfile.Property("textures", encoded)));
+                                return nameAndUUID;
+                            });
+                    })
+                    .thenApply(resolved -> {
+                        RESOLVED_PROFILES_CACHE.put(resolvableProfile, resolved);
+                        return resolved;
                     });
-            })
-            .thenApply(resolved -> {
-                RESOLVED_PROFILES_CACHE.put(profile, resolved);
-                return resolved;
-            });
+            return future;
+        });
+        // Cached provider lookups can complete synchronously, before computeIfAbsent returns.
+        pending.whenComplete((r, t) -> requestedProfiles.remove(profile, pending));
+        return pending;
     }
 
     public static GameProfile.@Nullable Texture getTextureDataFromProfile(GameProfile profile, GameProfile.TextureType type) {

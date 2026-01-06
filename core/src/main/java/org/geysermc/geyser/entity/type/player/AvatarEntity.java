@@ -67,7 +67,11 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
-public class AvatarEntity extends LivingEntity {
+public abstract class AvatarEntity extends LivingEntity {
+    public boolean isListed() {
+        return false;
+    }
+
     public static final float SNEAKING_POSE_HEIGHT = 1.5f;
     protected static final List<AbilityLayer> BASE_ABILITY_LAYER;
 
@@ -294,11 +298,11 @@ public class AvatarEntity extends LivingEntity {
         return bedPosition;
     }
 
-    public void setSkin(ResolvableProfile profile, boolean cape, Runnable after) {
-        SkinManager.resolveProfile(profile).thenAccept(resolved -> setSkin(resolved, cape, after));
+    public void setSkin(ResolvableProfile profile, boolean cape) {
+        SkinManager.resolveProfile(profile).thenAccept(resolved -> setSkin(resolved, cape, null));
     }
 
-    public void setSkin(GameProfile profile, boolean cape, Runnable after) {
+    public void setSkin(GameProfile profile, boolean cape, @Nullable Runnable after) {
         GameProfile.Property textures = profile.getProperty("textures");
         if (textures != null) {
             setSkin(textures.getValue(), cape, after);
@@ -307,16 +311,16 @@ public class AvatarEntity extends LivingEntity {
         }
     }
 
-    public void setSkin(String texturesProperty, boolean cape, Runnable after) {
+    public void setSkin(String texturesProperty, boolean cape, @Nullable Runnable after) {
         if (Objects.equals(texturesProperty, this.texturesProperty)) {
             return;
         }
 
         this.texturesProperty = texturesProperty;
         if (cape) {
-            SkinManager.requestAndHandleSkinAndCape(this, session, skin -> after.run());
+            SkinManager.requestAndHandleSkinAndCape(this, session, after == null ? null : skin -> after.run());
         } else {
-            SkullSkinManager.requestAndHandleSkin(this, session, skin -> after.run());
+            SkullSkinManager.requestAndHandleSkin(this, session, after == null ? null : skin -> after.run());
         }
     }
 

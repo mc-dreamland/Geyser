@@ -31,9 +31,37 @@ import org.geysermc.geyser.network.GameProtocol;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.session.cache.EntityCache;
 
+import org.geysermc.geyser.entity.type.player.AvatarEntity;
+import org.cloudburstmc.protocol.bedrock.data.skin.SerializedSkin;
+import java.awt.Color;
 import java.util.List;
 
 public class PlayerListUtils {
+    public static PlayerListPacket.Entry forSkullPlayerEntity(AvatarEntity entity, SerializedSkin skin) {
+        PlayerListPacket.Entry entry = new PlayerListPacket.Entry(entity.getUuid());
+        entry.setName(entity.getUsername());
+        entry.setEntityId(entity.getGeyserId());
+        entry.setSkin(skin);
+        entry.setXuid("");
+        entry.setPlatformChatId("");
+        entry.setTrustedSkin(true);
+        entry.setColor(Color.LIGHT_GRAY);
+        return entry;
+    }
+
+    public static void sendSkinUsingPlayerList(GeyserSession session, PlayerListPacket.Entry entry, AvatarEntity entity, boolean persistent) {
+        PlayerListPacket add = new PlayerListPacket();
+        add.setAction(PlayerListPacket.Action.ADD);
+        add.getEntries().add(entry);
+        session.sendUpstreamPacket(add);
+        if (!persistent) {
+            PlayerListPacket remove = new PlayerListPacket();
+            remove.setAction(PlayerListPacket.Action.REMOVE);
+            remove.getEntries().add(new PlayerListPacket.Entry(entity.getUuid()));
+            session.sendUpstreamPacket(remove);
+        }
+    }
+
     static final int MAX_PLAYER_LIST_PACKET_ENTRIES = 1000;
 
     /**

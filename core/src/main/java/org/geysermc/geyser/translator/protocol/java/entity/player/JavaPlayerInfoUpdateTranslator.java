@@ -113,7 +113,6 @@ public class JavaPlayerInfoUpdateTranslator extends PacketTranslator<Clientbound
         }
 
         if (actions.contains(PlayerListEntryAction.UPDATE_LISTED)) {
-            List<PlayerListPacket.Entry> toAdd = new ArrayList<>();
             List<PlayerListPacket.Entry> toRemove = new ArrayList<>();
 
             for (PlayerListEntry entry : packet.getEntries()) {
@@ -124,21 +123,14 @@ public class JavaPlayerInfoUpdateTranslator extends PacketTranslator<Clientbound
                 }
 
                 if (entry.isListed()) {
-//                    PlayerListPacket.Entry playerListEntry = SkinManager.buildCachedEntry(session, entity);
-//                    toAdd.add(playerListEntry);
-//                    session.getWaypointCache().listPlayer(entity);
-                    //TODO 后续需尝试支持一次性发送多个玩家皮肤信息。
                     sendAddPlayerList(session, entity);
-                } else {
+                } else if (entity.isListed()) {
                     toRemove.add(new PlayerListPacket.Entry(entity.getTabListUuid()));
                     session.getWaypointCache().unlistPlayer(entity);
                 }
                 entity.setListed(entry.isListed());
             }
 
-            if (!toAdd.isEmpty()) {
-//                PlayerListUtils.batchSendPlayerList(session, toAdd, PlayerListPacket.Action.ADD);
-            }
             if (!toRemove.isEmpty()) {
                 PlayerListUtils.batchSendPlayerList(session, toRemove, PlayerListPacket.Action.REMOVE);
             }
@@ -147,7 +139,10 @@ public class JavaPlayerInfoUpdateTranslator extends PacketTranslator<Clientbound
 
 
     private void sendAddPlayerList(GeyserSession session, PlayerEntity entity) {
-        SkinProvider.requestSkinData(entity, session).whenCompleteAsync((skinData, throwable) -> {
+        SkinProvider.requestSkinData(entity, session).thenAcceptAsync(skinData -> {
+            if (skinData == null) {
+                return;
+            }
 
             PlayerListPacket.Entry updatedEntry = SkinManager.buildEntryManually(
                 session,
@@ -161,7 +156,8 @@ public class JavaPlayerInfoUpdateTranslator extends PacketTranslator<Clientbound
             );
 
             session.ensureInEventLoop(() -> {
-                if (session.isClosed() || session.getUpstream().isClosed()) {
+                if (session.isClosed() || session.getUpstream().isClosed() || !entity.isListed()
+                        || session.getEntityCache().getPlayerEntity(entity.getUuid()) != entity) {
                     return;
                 }
                 PlayerListUtils.sendPlayerListAddAndConfirmSkinInEventLoop(session, updatedEntry);
