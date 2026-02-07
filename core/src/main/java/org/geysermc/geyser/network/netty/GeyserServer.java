@@ -180,7 +180,7 @@ public final class GeyserServer {
         for (int i = 0; i < listenCount; i++) {
             System.out.println("#bind -> " + i);
             ServerBootstrap bootstrap = createBootstrap();
-            if (!Bootstraps.setupBootstrap(bootstrap)) {
+            if (listenCount > 1 && !Bootstraps.setupBootstrap(bootstrap, TRANSPORT)) {
                 this.listenCount = 1;
             }
             ChannelFuture future = bootstrap.bind(address);
