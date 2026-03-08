@@ -397,7 +397,7 @@ public final class ClickPlan {
                     swap(action.slot, inventory.getOffsetForHotbar(8), clicked);
                     break;
                 case LEFT_SHIFT:
-                    //TODO
+                    shiftStack(action.slot, clicked);
                     break;
                 case DROP_ONE:
                     if (!clicked.isEmpty()) {
@@ -497,6 +497,34 @@ public final class ClickPlan {
             if (!item.isEmpty()) {
                 // These changes should be broadcasted to the server
                 sub(slot, item, crafted);
+            }
+        }
+    }
+
+    private void shiftStack(int sourceSlot, GeyserItemStack source) {
+        if (source.isEmpty()) {
+            return;
+        }
+        // In a container the 27 inventory slots immediately precede the nine hotbar slots.
+        boolean fromPlayer = sourceSlot >= translator.size;
+        int start = fromPlayer ? 0 : inventory.getOffsetForHotbar(0) - 27;
+        int end = fromPlayer ? translator.size : start + 36;
+        for (int slot = start; slot < end && !source.isEmpty(); slot++) {
+            if (!canStack(slot, source)) {
+                continue;
+            }
+            GeyserItemStack target = getItem(slot);
+            int count = Math.min(source.getAmount(), target.getMaxStackSize() - target.getAmount());
+            if (count > 0) {
+                add(slot, target, count);
+                sub(sourceSlot, source, count);
+            }
+        }
+        for (int slot = start; slot < end && !source.isEmpty(); slot++) {
+            if (isEmpty(slot)) {
+                int count = Math.min(source.getAmount(), source.getMaxStackSize());
+                setItem(slot, source.copy(count));
+                sub(sourceSlot, source, count);
             }
         }
     }

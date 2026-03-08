@@ -25,6 +25,7 @@
 
 package org.geysermc.geyser.translator.inventory;
 
+import it.unimi.dsi.fastutil.ints.IntSet;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerSlotType;
 import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.ItemStackRequest;
@@ -32,8 +33,11 @@ import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.ItemSt
 import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.action.CraftRecipeAction;
 import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.action.ItemStackRequestAction;
 import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.action.ItemStackRequestActionType;
+import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.action.TransferItemStackRequestAction;
 import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.response.ItemStackResponse;
 import org.geysermc.geyser.inventory.*;
+import org.geysermc.geyser.inventory.click.Click;
+import org.geysermc.geyser.inventory.click.ClickPlan;
 import org.geysermc.geyser.inventory.recipe.GeyserStonecutterData;
 import org.geysermc.geyser.inventory.updater.UIInventoryUpdater;
 import org.geysermc.geyser.level.block.Blocks;
@@ -63,6 +67,11 @@ public class StonecutterInventoryTranslator extends AbstractBlockInventoryTransl
             return rejectRequest(request);
         }
 
+        // Bedrock can split a single quick move across several requests.
+        if (container.getItem(0).isEmpty()) {
+            return rejectRequest(request, false);
+        }
+
         ItemStack javaOutput = craftingData.output();
         int button = craftingData.buttonId();
 
@@ -77,6 +86,27 @@ public class StonecutterInventoryTranslator extends AbstractBlockInventoryTransl
         if (container.getItem(1).getJavaId() != javaOutput.getId()) {
             // We don't know there is an output here, so we tell ourselves that there is
             container.setItem(1, GeyserItemStack.from(javaOutput), session);
+        }
+
+        if (data.getNumberOfRequestedCrafts() > 1) {
+            for (ItemStackRequestAction action : request.getActions()) {
+                if (!(action instanceof TransferItemStackRequestAction transfer)
+                        || transfer.getSource().getContainer() != ContainerSlotType.CREATED_OUTPUT) {
+                    continue;
+                }
+                switch (transfer.getDestination().getContainer()) {
+                    case HOTBAR, HOTBAR_AND_INVENTORY, INVENTORY -> {
+                        ClickPlan plan = new ClickPlan(session, this, container);
+                        plan.add(Click.LEFT_SHIFT, 1);
+                        plan.execute(true);
+                        // Stonecutters have no crafting grid. Predict the consumed input until Java resyncs.
+                        container.setItem(0, GeyserItemStack.EMPTY, session);
+                        IntSet reportedSlots = plan.getAffectedSlots();
+                        reportedSlots.add(0);
+                        return acceptRequest(request, makeContainerEntries(session, container, reportedSlots));
+                    }
+                }
+            }
         }
 
         return translateRequest(session, container, request);
