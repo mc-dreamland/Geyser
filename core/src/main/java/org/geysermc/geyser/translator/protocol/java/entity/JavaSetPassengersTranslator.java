@@ -132,8 +132,9 @@ public class JavaSetPassengersTranslator extends PacketTranslator<ClientboundSet
         switch (entity.getDefinition().entityType()) {
             case HORSE, SKELETON_HORSE, DONKEY, MULE, RAVAGER -> {
                 entity.getDirtyMetadata().put(EntityDataTypes.SEAT_ROTATION_OFFSET_DEGREES, 181.0f);
-                entity.updateBedrockMetadata();
             }
         }
+        // Passenger changes can hide or restore the vehicle's nametag.
+        entity.updateBedrockMetadata();
     }
 }

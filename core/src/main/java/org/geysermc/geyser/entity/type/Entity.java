@@ -640,11 +640,15 @@ public class Entity implements GeyserEntity {
     }
 
     protected void setNametag(@Nullable String nametag, boolean fromDisplayName) {
-        // ensure that the team format is used when nametag changes
+        if (fromDisplayName) {
+            this.basedNameTag = nametag == null ? "" : nametag;
+        }
+        // Team formatting and temporary hiding must not overwrite the underlying name.
         if (nametag != null) {
-            this.basedNameTag = nametag;
             nametag = nametag.replace("\\n", "\n");
-            this.displayName = nametag;
+            if (fromDisplayName) {
+                this.displayName = nametag;
+            }
 
             if (nametag.contains("@cet")) {
                 int start = nametag.indexOf("@cet_");
@@ -711,20 +715,13 @@ public class Entity implements GeyserEntity {
     }
 
     protected void updateNametag(@Nullable Team team, boolean visible) {
-        if (team != null) {
-            String newNametag;
-            // (team) visibility is LivingEntity+, team displayName is Entity+
-            if (visible) {
-                newNametag = team.displayName(getDisplayName());
-            } else {
-                // The name is not visible to the session player; clear name
-                newNametag = "";
-            }
-            setNametag(newNametag, false);
-            return;
+        if (!visible) {
+            setNametag("", false);
+        } else if (team != null) {
+            setNametag(team.displayName(getDisplayName()), false);
+        } else {
+            setNametag(basedNameTag.isEmpty() ? null : basedNameTag, false);
         }
-        // The name has reset, if it was previously something else
-        setNametag(null, false);
     }
 
     protected void scoreVisibility(boolean show) {}

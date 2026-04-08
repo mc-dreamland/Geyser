@@ -30,6 +30,9 @@ import static org.geysermc.geyser.scoreboard.network.util.AssertUtils.assertNoNe
 import static org.geysermc.geyser.scoreboard.network.util.GeyserMockContextScoreboard.spawnPlayerSilently;
 import static org.geysermc.geyser.scoreboard.network.util.GeyserMockContextScoreboard.mockContextScoreboard;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import java.util.List;
 import net.kyori.adventure.text.Component;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
 import org.cloudburstmc.protocol.bedrock.packet.SetEntityDataPacket;
@@ -42,6 +45,18 @@ import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.scoreboard.
 import org.junit.jupiter.api.Test;
 
 public class NameVisibilityScoreboardTest {
+    @Test
+    void playerNameReturnsAfterPassengerLeaves() {
+        mockContextScoreboard(context -> {
+            var player = spawnPlayerSilently(context, "player1", 2);
+            var passenger = spawnPlayerSilently(context, "player2", 3);
+            player.setPassengers(List.of(passenger));
+            assertEquals("", player.getNametag());
+            player.setPassengers(List.of());
+            assertEquals("player1", player.getNametag());
+        });
+    }
+
     @Test
     void playerVisibilityNever() {
         mockContextScoreboard(context -> {

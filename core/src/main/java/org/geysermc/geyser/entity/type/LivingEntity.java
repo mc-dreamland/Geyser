@@ -208,8 +208,24 @@ public class LivingEntity extends Entity implements Tickable {
 
     @Override
     public void updateNametag(@Nullable Team team) {
-        // if name not visible, don't mark it as visible
-        updateNametag(team, team == null || team.isVisibleFor(session.getPlayerEntity().getUsername()));
+        updateNametag(team, team != null ? team.isVisibleFor(session.getPlayerEntity().getUsername()) : passengers.isEmpty());
+    }
+
+    @Override
+    public void setPassengers(List<Entity> passengers) {
+        boolean changed = this.passengers.isEmpty() != passengers.isEmpty();
+        super.setPassengers(passengers);
+        if (changed) {
+            updateNametag(session.getWorldCache().getScoreboard().getTeamFor(teamIdentifier()));
+        }
+    }
+
+    @Override
+    protected void setNametag(@Nullable String nametag, boolean fromDisplayName) {
+        super.setNametag(nametag, fromDisplayName);
+        if (fromDisplayName && !passengers.isEmpty()) {
+            updateNametag(session.getWorldCache().getScoreboard().getTeamFor(teamIdentifier()));
+        }
     }
 
     public void setLivingEntityFlags(ByteEntityMetadata entityMetadata) {
