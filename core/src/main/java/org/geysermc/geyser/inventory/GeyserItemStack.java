@@ -48,10 +48,12 @@ import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponen
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponents;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.HolderSet;
+import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.slot.CompositeSlotDisplay;
 import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.slot.EmptySlotDisplay;
 import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.slot.ItemSlotDisplay;
 import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.slot.ItemStackSlotDisplay;
 import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.slot.SlotDisplay;
+import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.slot.TagSlotDisplay;
 
 import java.util.HashMap;
 import java.util.function.Supplier;
@@ -96,7 +98,20 @@ public class GeyserItemStack {
         return itemStack == null ? EMPTY : new GeyserItemStack(itemStack.getId(), itemStack.getAmount(), itemStack.getDataComponentsPatch());
     }
 
-    public static @NonNull GeyserItemStack from(@NonNull SlotDisplay slotDisplay) {
+    public static @NonNull GeyserItemStack from(@Nullable GeyserSession session, @NonNull SlotDisplay slotDisplay) {
+        while (slotDisplay instanceof CompositeSlotDisplay composite) {
+            if (composite.contents().isEmpty()) {
+                return EMPTY;
+            }
+            slotDisplay = composite.contents().get(0);
+        }
+        if (slotDisplay instanceof TagSlotDisplay tag) {
+            if (session == null) {
+                return EMPTY;
+            }
+            int[] ids = session.getTagCache().getRaw(new Tag<>(JavaRegistries.ITEM, tag.tag()));
+            return ids.length == 0 ? EMPTY : of(ids[0], 1);
+        }
         if (slotDisplay instanceof EmptySlotDisplay) {
             return GeyserItemStack.EMPTY;
         }

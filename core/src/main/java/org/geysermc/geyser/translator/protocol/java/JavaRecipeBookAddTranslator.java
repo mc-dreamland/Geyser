@@ -44,6 +44,7 @@ import org.cloudburstmc.protocol.bedrock.data.inventory.descriptor.ItemTagDescri
 import org.cloudburstmc.protocol.bedrock.packet.CraftingDataPacket;
 import org.cloudburstmc.protocol.bedrock.packet.UnlockedRecipesPacket;
 import org.geysermc.geyser.inventory.recipe.GeyserRecipe;
+import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.inventory.recipe.GeyserShapedRecipe;
 import org.geysermc.geyser.inventory.recipe.GeyserShapelessRecipe;
 import org.geysermc.geyser.inventory.recipe.GeyserSmithingRecipe;
@@ -301,6 +302,10 @@ public class JavaRecipeBookAddTranslator extends PacketTranslator<ClientboundRec
         if (slotDisplay instanceof ItemStackSlotDisplay itemStackSlot) {
             ItemStack stack = itemStackSlot.itemStack();
             return Pair.of(Registries.JAVA_ITEMS.get(stack.getId()), ItemTranslator.translateToBedrock(session, stack));
+        }
+        if (slotDisplay instanceof CompositeSlotDisplay || slotDisplay instanceof TagSlotDisplay) {
+            GeyserItemStack output = GeyserItemStack.from(session, slotDisplay);
+            return output.isEmpty() ? null : Pair.of(output.asItem(), output.getItemData(session));
         }
         session.getGeyser().getLogger().warning("Unimplemented slot display type for output: " + slotDisplay);
         return null;
