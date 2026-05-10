@@ -96,6 +96,10 @@ public class CustomItemRegistryPopulator {
                     return false;
                 }
 
+                if (customItemData.stackSize() > Item.BEDROCK_MAX_STACK_SIZE) {
+                    GeyserImpl.getInstance().getLogger().warning("Clamping Bedrock stack size for " + customItemData.identifier()
+                            + " from " + customItemData.stackSize() + " to " + Item.BEDROCK_MAX_STACK_SIZE);
+                }
                 nonVanillaCustomItems.add(customItemData);
                 return true;
             }
@@ -297,7 +301,7 @@ public class CustomItemRegistryPopulator {
 
         itemProperties.putBoolean("allow_off_hand", customItemData.allowOffhand());
         itemProperties.putBoolean("hand_equipped", displayHandheld);
-        itemProperties.putInt("max_stack_size", stackSize);
+        itemProperties.putInt("max_stack_size", Math.min(stackSize, Item.BEDROCK_MAX_STACK_SIZE));
         // Ignore durability if the item's predicate requires that it be unbreakable
         if (maxDamage > 0 && customItemData.customItemOptions().unbreakable() != TriState.TRUE) {
             componentBuilder.putCompound("minecraft:durability", NbtMap.builder()
