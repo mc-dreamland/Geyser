@@ -738,6 +738,10 @@ public class JavaLevelChunkWithLightTranslator extends PacketTranslator<Clientbo
 
                 // The Java server can send block entity data for blocks that aren't actually those blocks.
                 // A Java client ignores these
+                if (type == BlockEntityType.BED && !(section.getPalette() instanceof SingletonPalette)) {
+                    // The palette pass already generated the bed tag, even if Java omitted its NBT.
+                    continue;
+                }
                 if (type == blockState.block().blockEntityType()) {
                     bedrockBlockEntities.add(blockEntityTranslator.getBlockEntityTag(session, type, x + chunkBlockX, y, z + chunkBlockZ, tag, blockState));
 
@@ -1276,6 +1280,10 @@ public class JavaLevelChunkWithLightTranslator extends PacketTranslator<Clientbo
 
                 // The Java server can send block entity data for blocks that aren't actually those blocks.
                 // A Java client ignores these
+                if (type == BlockEntityType.BED && !(section.getPalette() instanceof SingletonPalette)) {
+                    // The palette pass already generated the bed tag, even if Java omitted its NBT.
+                    continue;
+                }
                 if (type == blockState.block().blockEntityType()) {
                     bedrockBlockEntities.add(blockEntityTranslator.getBlockEntityTag(session, type, x + chunkBlockX, y, z + chunkBlockZ, tag, blockState));
 
