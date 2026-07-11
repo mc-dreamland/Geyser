@@ -26,10 +26,13 @@
 package org.geysermc.geyser.translator.protocol.java.entity;
 
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.ClientboundDamageEventPacket;
+import org.cloudburstmc.protocol.bedrock.data.entity.EntityDamageCause;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityEventType;
 import org.cloudburstmc.protocol.bedrock.packet.EntityEventPacket;
 import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.session.GeyserSession;
+import org.geysermc.geyser.session.cache.registry.JavaRegistries;
+import org.geysermc.geyser.session.cache.registry.RegistryEntryContext;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
 import org.geysermc.geyser.translator.protocol.Translator;
 
@@ -43,10 +46,25 @@ public class JavaDamageEventTranslator extends PacketTranslator<ClientboundDamag
             return;
         }
 
-        // We can probably actually map damage types.
+        EntityDamageCause cause = session.getRegistryCache().registry(JavaRegistries.DAMAGE_TYPE).byId(packet.getSourceTypeId());
+        if (cause == null) {
+            cause = EntityDamageCause.OVERRIDE;
+        }
         EntityEventPacket entityEventPacket = new EntityEventPacket();
         entityEventPacket.setRuntimeEntityId(entity.getGeyserId());
         entityEventPacket.setType(EntityEventType.HURT);
+        // This protocol fork starts at OVERRIDE, without upstream's leading NONE.
+        entityEventPacket.setData(cause.ordinal() - EntityDamageCause.OVERRIDE.ordinal());
         session.sendUpstreamPacket(entityEventPacket);
+    }
+
+    public static EntityDamageCause readDamageCause(RegistryEntryContext context) {
+        return switch (context.data().getString("effects")) {
+            case "burning" -> EntityDamageCause.FIRE_TICK;
+            case "drowning" -> EntityDamageCause.DROWNING;
+            case "freezing" -> EntityDamageCause.FREEZING;
+            case "poking" -> EntityDamageCause.CONTACT;
+            default -> EntityDamageCause.OVERRIDE;
+        };
     }
 }
