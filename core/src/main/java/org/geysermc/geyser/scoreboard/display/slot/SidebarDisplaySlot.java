@@ -93,14 +93,9 @@ public final class SidebarDisplaySlot extends DisplaySlot {
             removeScores.add(score.cachedInfo());
         }
 
-        // The newDisplayScores have to be copied over to displayScoresCopy for the next render.
-        for (int i = 0; i < newDisplayScores.size(); i++) {
-            if (i < displayScoresCopy.size()) {
-                displayScoresCopy.set(i, newDisplayScores.get(i));
-            } else {
-                displayScoresCopy.add(newDisplayScores.get(i));
-            }
-        }
+        // Replace the whole list so a removed score cannot suppress an identical re-added line.
+        displayScoresCopy.clear();
+        displayScoresCopy.addAll(newDisplayScores);
 
         // fixes ordering issues with multiple entries with same score
         if (!displayScores.isEmpty()) {

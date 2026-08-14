@@ -37,12 +37,14 @@ import org.cloudburstmc.protocol.bedrock.data.ScoreInfo;
 import org.cloudburstmc.protocol.bedrock.packet.RemoveObjectivePacket;
 import org.cloudburstmc.protocol.bedrock.packet.SetDisplayObjectivePacket;
 import org.cloudburstmc.protocol.bedrock.packet.SetScorePacket;
+import org.geysermc.geyser.translator.protocol.java.scoreboard.JavaResetScorePacket;
 import org.geysermc.geyser.translator.protocol.java.scoreboard.JavaSetDisplayObjectiveTranslator;
 import org.geysermc.geyser.translator.protocol.java.scoreboard.JavaSetObjectiveTranslator;
 import org.geysermc.geyser.translator.protocol.java.scoreboard.JavaSetScoreTranslator;
 import org.geysermc.mcprotocollib.protocol.data.game.scoreboard.ObjectiveAction;
 import org.geysermc.mcprotocollib.protocol.data.game.scoreboard.ScoreType;
 import org.geysermc.mcprotocollib.protocol.data.game.scoreboard.ScoreboardPosition;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.scoreboard.ClientboundResetScorePacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.scoreboard.ClientboundSetDisplayObjectivePacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.scoreboard.ClientboundSetObjectivePacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.scoreboard.ClientboundSetScorePacket;
@@ -52,6 +54,52 @@ import org.junit.jupiter.api.Test;
 Identical to playerlist
  */
 public class BasicSidebarScoreboardTests {
+    @Test
+    void resetThenReaddSameLine() {
+        mockContextScoreboard(context -> {
+            context.translate(new JavaSetObjectiveTranslator(), new ClientboundSetObjectivePacket(
+                "objective", ObjectiveAction.ADD, Component.text("objective"), ScoreType.INTEGER, null));
+            context.translate(new JavaSetDisplayObjectiveTranslator(),
+                new ClientboundSetDisplayObjectivePacket(ScoreboardPosition.SIDEBAR, "objective"));
+            assertNextPacket(context, () -> {
+                var packet = new SetDisplayObjectivePacket();
+                packet.setObjectiveId("0");
+                packet.setDisplayName("objective");
+                packet.setCriteria("dummy");
+                packet.setDisplaySlot("sidebar");
+                packet.setSortOrder(1);
+                return packet;
+            });
+
+            var setScore = new JavaSetScoreTranslator();
+            context.translate(setScore, new ClientboundSetScorePacket("line1", "objective", 1));
+            assertNextPacket(context, () -> {
+                var packet = new SetScorePacket();
+                packet.setAction(SetScorePacket.Action.SET);
+                packet.setInfos(List.of(new ScoreInfo(1, "0", 1, "line1")));
+                return packet;
+            });
+            assertNoNextPacket(context);
+
+            context.translate(new JavaResetScorePacket(), new ClientboundResetScorePacket("line1", "objective"));
+            assertNextPacket(context, () -> {
+                var packet = new SetScorePacket();
+                packet.setAction(SetScorePacket.Action.REMOVE);
+                packet.setInfos(List.of(new ScoreInfo(1, "0", 1, "line1")));
+                return packet;
+            });
+            assertNoNextPacket(context);
+
+            context.translate(setScore, new ClientboundSetScorePacket("line1", "objective", 1));
+            assertNextPacket(context, () -> {
+                var packet = new SetScorePacket();
+                packet.setAction(SetScorePacket.Action.SET);
+                packet.setInfos(List.of(new ScoreInfo(2, "0", 1, "line1")));
+                return packet;
+            });
+        });
+    }
+
     @Test
     void displayAndRemove() {
         mockContextScoreboard(context -> {
