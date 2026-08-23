@@ -46,6 +46,7 @@ import java.util.concurrent.ThreadLocalRandom;
 
 public class FishingHookEntity extends ThrowableEntity {
 
+    private volatile boolean retrievedByClient;
     private boolean hooked = false;
     private boolean inWater = false;
 
@@ -68,6 +69,37 @@ public class FishingHookEntity extends ThrowableEntity {
 
         this.bedrockOwnerId = owner.getGeyserId();
         this.dirtyMetadata.put(EntityDataTypes.OWNER_EID, this.bedrockOwnerId);
+    }
+
+    public void markRetrievedByClient() {
+        retrievedByClient = true;
+    }
+
+    // Only new Java movement proves the server kept the hook. Local projectile ticks do not.
+    private void restoreIfRetrieved() {
+        if (!retrievedByClient || session.getEntityCache().getFishingHook() != this) {
+            return;
+        }
+        retrievedByClient = false;
+        session.getEntityCache().renewFishingHookId(this);
+        dirtyMetadata.put(EntityDataTypes.HEIGHT, getBoundingBoxHeight());
+        dirtyMetadata.put(EntityDataTypes.OWNER_EID, bedrockOwnerId);
+        if (hooked) {
+            dirtyMetadata.put(EntityDataTypes.TARGET_EID, bedrockTargetId);
+        }
+        spawnEntity();
+    }
+
+    @Override
+    public void moveRelativeRaw(double relX, double relY, double relZ, float yaw, float pitch, float headYaw, boolean isOnGround) {
+        super.moveRelativeRaw(relX, relY, relZ, yaw, pitch, headYaw, isOnGround);
+        restoreIfRetrieved();
+    }
+
+    @Override
+    public void moveAbsoluteRaw(Vector3f position, float yaw, float pitch, float headYaw, boolean isOnGround, boolean teleported) {
+        super.moveAbsoluteRaw(position, yaw, pitch, headYaw, isOnGround, teleported);
+        restoreIfRetrieved();
     }
 
     public void setHookedEntity(IntEntityMetadata entityMetadata) {

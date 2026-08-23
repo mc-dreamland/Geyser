@@ -40,6 +40,7 @@ import java.util.function.Consumer;
 import lombok.Getter;
 import org.cloudburstmc.protocol.bedrock.data.skin.SerializedSkin;
 import org.geysermc.geyser.entity.type.Entity;
+import org.geysermc.geyser.entity.type.FishingHookEntity;
 import org.geysermc.geyser.entity.type.Tickable;
 import org.geysermc.geyser.entity.type.player.PlayerEntity;
 import org.geysermc.geyser.session.GeyserSession;
@@ -65,6 +66,7 @@ public class EntityCache {
 
     @Getter
     private final AtomicLong nextEntityId = new AtomicLong(114514L);
+    private volatile FishingHookEntity fishingHook;
 
     public EntityCache(GeyserSession session) {
         this.session = session;
@@ -89,11 +91,27 @@ public class EntityCache {
     public boolean cacheEntity(Entity entity) {
         // Check to see if the entity exists, otherwise we can end up with duplicated mobs
         if (!entityIdTranslations.containsKey(entity.getEntityId())) {
+            if (entity instanceof FishingHookEntity hook && hook.getBedrockOwnerId() == session.getPlayerEntity().getGeyserId()) {
+                fishingHook = hook;
+            }
             entityIdTranslations.put(entity.getEntityId(), entity.getGeyserId());
             entities.put(entity.getGeyserId(), entity);
             return true;
         }
         return false;
+    }
+
+    public FishingHookEntity getFishingHook() {
+        return fishingHook;
+    }
+
+    public void renewFishingHookId(FishingHookEntity hook) {
+        // This fork uses raw Java int IDs for ordinary entities. Keep replacement IDs outside their range.
+        long newId = (1L << 32) + nextEntityId.incrementAndGet();
+        entities.remove(hook.getGeyserId());
+        hook.setGeyserId(newId);
+        entities.put(newId, hook);
+        entityIdTranslations.put(hook.getEntityId(), newId);
     }
 
     public void removeEntity(Entity entity) {
@@ -110,6 +128,9 @@ public class EntityCache {
 
         if (entity.isValid()) {
             entity.despawnEntity();
+        }
+        if (entity == fishingHook) {
+            fishingHook = null;
         }
         entities.remove(entityIdTranslations.remove(entity.getEntityId()));
 
