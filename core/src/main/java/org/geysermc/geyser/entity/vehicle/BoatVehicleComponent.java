@@ -180,7 +180,7 @@ public class BoatVehicleComponent extends VehicleComponent<BoatEntity> {
         }
 
         ServerboundMoveVehiclePacket moveVehiclePacket = new ServerboundMoveVehiclePacket(javaPos, vehicle.getYaw() - 90, vehicle.getPitch(), vehicle.isOnGround());
-        vehicle.getSession().sendDownstreamPacket(moveVehiclePacket);
+        vehicle.getSession().sendDownstreamGamePacket(moveVehiclePacket);
     }
 
     private void controlBoat() {
