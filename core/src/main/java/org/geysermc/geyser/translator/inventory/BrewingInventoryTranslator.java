@@ -31,13 +31,13 @@ import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerType;
 import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.ItemStackRequestSlotData;
 import org.cloudburstmc.protocol.bedrock.packet.ContainerSetDataPacket;
 import org.geysermc.geyser.inventory.BedrockContainerSlot;
-import org.geysermc.geyser.inventory.Container;
+import org.geysermc.geyser.inventory.BrewingContainer;
 import org.geysermc.geyser.inventory.updater.ContainerInventoryUpdater;
 import org.geysermc.geyser.level.block.Blocks;
 import org.geysermc.geyser.level.block.property.Properties;
 import org.geysermc.geyser.session.GeyserSession;
 
-public class BrewingInventoryTranslator extends AbstractBlockInventoryTranslator<Container> {
+public class BrewingInventoryTranslator extends AbstractBlockInventoryTranslator<BrewingContainer> {
     public BrewingInventoryTranslator() {
         super(5, Blocks.BREWING_STAND.defaultBlockState()
             .withValue(Properties.HAS_BOTTLE_0, false)
@@ -46,8 +46,9 @@ public class BrewingInventoryTranslator extends AbstractBlockInventoryTranslator
     }
 
     @Override
-    public void openInventory(GeyserSession session, Container container) {
+    public void openInventory(GeyserSession session, BrewingContainer container) {
         super.openInventory(session, container);
+        // Java 1.21.11 only sends the remaining fuel and brew time.
         ContainerSetDataPacket dataPacket = new ContainerSetDataPacket();
         dataPacket.setWindowId((byte) container.getBedrockId());
         dataPacket.setProperty(ContainerSetDataPacket.BREWING_STAND_FUEL_TOTAL);
@@ -56,18 +57,23 @@ public class BrewingInventoryTranslator extends AbstractBlockInventoryTranslator
     }
 
     @Override
-    public void updateProperty(GeyserSession session, Container container, int key, int value) {
+    public void updateProperty(GeyserSession session, BrewingContainer container, int key, int value) {
         ContainerSetDataPacket dataPacket = new ContainerSetDataPacket();
         dataPacket.setWindowId((byte) container.getBedrockId());
         switch (key) {
-            case 0:
+            case 0 -> {
                 dataPacket.setProperty(ContainerSetDataPacket.BREWING_STAND_BREW_TIME);
-                break;
-            case 1:
-                dataPacket.setProperty(ContainerSetDataPacket.BREWING_STAND_FUEL_AMOUNT);
-                break;
-            default:
+                value = container.updateBrewTime(value);
+            }
+            case 1 -> dataPacket.setProperty(ContainerSetDataPacket.BREWING_STAND_FUEL_AMOUNT);
+            case 2 -> {
+                dataPacket.setProperty(ContainerSetDataPacket.BREWING_STAND_BREW_TIME);
+                value = container.updateTotalBrewTime(value);
+            }
+            case 3 -> dataPacket.setProperty(ContainerSetDataPacket.BREWING_STAND_FUEL_TOTAL);
+            default -> {
                 return;
+            }
         }
         dataPacket.setValue(value);
         session.sendUpstreamPacket(dataPacket);
@@ -99,7 +105,7 @@ public class BrewingInventoryTranslator extends AbstractBlockInventoryTranslator
     }
 
     @Override
-    public BedrockContainerSlot javaSlotToBedrockContainer(int slot, Container container) {
+    public BedrockContainerSlot javaSlotToBedrockContainer(int slot, BrewingContainer container) {
         return switch (slot) {
             case 0, 1, 2 -> new BedrockContainerSlot(ContainerSlotType.BREWING_RESULT, javaSlotToBedrock(slot));
             case 3 -> new BedrockContainerSlot(ContainerSlotType.BREWING_INPUT, 0);
@@ -109,7 +115,12 @@ public class BrewingInventoryTranslator extends AbstractBlockInventoryTranslator
     }
 
     @Override
-    public @Nullable ContainerType closeContainerType(Container container) {
+    public @Nullable ContainerType closeContainerType(BrewingContainer container) {
         return ContainerType.BREWING_STAND;
+    }
+
+    @Override
+    public BrewingContainer createInventory(GeyserSession session, String name, int windowId, org.geysermc.mcprotocollib.protocol.data.game.inventory.ContainerType containerType) {
+        return new BrewingContainer(session, name, windowId, this.size, containerType);
     }
 }
