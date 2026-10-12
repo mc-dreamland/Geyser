@@ -51,6 +51,8 @@ public class JavaPlayerPositionTranslator extends PacketTranslator<ClientboundPl
         }
 
         final SessionPlayerEntity entity = session.getPlayerEntity();
+        var pendingBed = entity.getPendingBedInteraction();
+        entity.setPendingBedInteraction(null);
         if (entity.getVehicle() != null) {
             // Vanilla ignores player teleports while mounted, but still acknowledges them.
             acceptTeleport(session, entity.getPosition().toDouble(),
@@ -116,6 +118,11 @@ public class JavaPlayerPositionTranslator extends PacketTranslator<ClientboundPl
 
         if (packet.getRelatives().contains(PositionElement.ROTATE_DELTA)) {
             deltaMovement = MathUtils.xYRot(deltaMovement, (float) Math.toRadians(lastPlayerPitch - newPitch), (float) Math.toRadians(lastPlayerYaw - newYaw));
+        }
+
+        // Already acknowledged to Java above. Sending this to Bedrock would wake the player.
+        if (pendingBed != null && pendingBed.expectedTeleportPosition().equals(position) && deltaMovement.lengthSquared() == 0) {
+            return;
         }
 
         TeleportCache.TeleportType type = (deltaMovement.distanceSquared(Vector3f.ZERO) > 1.0E-8F) ?
