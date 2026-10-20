@@ -538,11 +538,17 @@ public class MessageTranslator {
         return componentFromNbtTag(nbtTag, Style.empty());
     }
 
-    public static List<String> signTextFromNbtTag(GeyserSession session, List<?> nbtTag) {
-        var components = componentsFromNbtList(nbtTag, Style.empty());
-        List<String> messages = new ArrayList<>();
-        for (Component component : components) {
-            messages.add(convertMessageRaw(component, session.locale()));
+    public static List<String> signTextFromNbtTag(GeyserSession session, Object nbtTag) {
+        if (!(nbtTag instanceof List<?> lines) || lines.isEmpty()) {
+            return List.of();
+        }
+        List<String> messages = new ArrayList<>(lines.size());
+        for (Object line : lines) {
+            // Java wraps non-compound entries of heterogeneous NBT lists under the empty key.
+            if (line instanceof NbtMap wrapper && wrapper.size() == 1 && wrapper.containsKey("")) {
+                line = wrapper.get("");
+            }
+            messages.add(convertMessageRaw(componentFromNbtTag(line, Style.empty()), session.locale()));
         }
         return messages;
     }
