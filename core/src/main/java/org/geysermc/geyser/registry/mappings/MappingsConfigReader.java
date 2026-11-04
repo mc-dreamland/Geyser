@@ -25,7 +25,9 @@
 
 package org.geysermc.geyser.registry.mappings;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
@@ -127,14 +129,19 @@ public class MappingsConfigReader {
     }
 
     public @Nullable JsonObject getMappingsRoot(Path file) {
-        JsonObject mappingsRoot;
+        JsonElement root;
         try (FileReader reader = new FileReader(file.toFile())) {
-            mappingsRoot = (JsonObject) new JsonParser().parse(reader);
-        } catch (IOException e) {
+            root = JsonParser.parseReader(reader);
+        } catch (IOException | JsonParseException e) {
             GeyserImpl.getInstance().getLogger().error("Failed to read custom mapping file: " + file, e);
             return null;
         }
 
+        if (!root.isJsonObject()) {
+            GeyserImpl.getInstance().getLogger().error("Mappings file " + file + " is not a JSON object!");
+            return null;
+        }
+        JsonObject mappingsRoot = root.getAsJsonObject();
         if (!mappingsRoot.has("format_version")) {
             GeyserImpl.getInstance().getLogger().error("Mappings file " + file + " is missing the format version field!");
             return null;
@@ -144,7 +151,13 @@ public class MappingsConfigReader {
     }
 
     public int getFormatVersion(JsonObject mappingsRoot, Path file) {
-        int formatVersion =  mappingsRoot.get("format_version").getAsInt();
+        JsonElement version = mappingsRoot.get("format_version");
+        int formatVersion;
+        try {
+            formatVersion = version != null && version.isJsonPrimitive() ? Integer.parseInt(version.getAsString()) : -1;
+        } catch (NumberFormatException e) {
+            formatVersion = -1;
+        }
         if (!this.mappingReaders.containsKey(formatVersion)) {
             GeyserImpl.getInstance().getLogger().error("Mappings file " + file + " has an unknown format version: " + formatVersion);
             return -1;
