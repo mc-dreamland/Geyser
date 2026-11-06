@@ -289,7 +289,7 @@ public final class BedrockPlayerAuthInputTranslator extends PacketTranslator<Pla
             return;
         }
 
-        boolean inClientPredictedVehicle = session.isInClientPredictedVehicle();
+        boolean inClientPredictedVehicle = session.isInClientPredictedVehicle() && vehicle.getVehicle() == null;
         if (vehicle instanceof ClientVehicle) {
             // Classic input mode for boat vehicle send PADDLE_LEFT/RIGHT instead of motion values.
             boolean isMobileAndClassicMovement = packet.getInputMode() == InputMode.TOUCH && packet.getInputInteractionModel() == InputInteractionModel.CLASSIC;
