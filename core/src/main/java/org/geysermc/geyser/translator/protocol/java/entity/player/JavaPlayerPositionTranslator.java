@@ -28,8 +28,6 @@ package org.geysermc.geyser.translator.protocol.java.entity.player;
 import org.cloudburstmc.math.vector.Vector3d;
 import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.protocol.bedrock.packet.ChunkRadiusUpdatedPacket;
-import org.cloudburstmc.protocol.bedrock.packet.MovePlayerPacket;
-import org.cloudburstmc.protocol.bedrock.packet.RespawnPacket;
 import org.cloudburstmc.protocol.bedrock.packet.SetEntityMotionPacket;
 import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
 import org.geysermc.geyser.session.GeyserSession;
@@ -79,25 +77,7 @@ public class JavaPlayerPositionTranslator extends PacketTranslator<ClientboundPl
             entity.setPitch(packet.getXRot());
             entity.setHeadYaw(packet.getYRot());
 
-            RespawnPacket respawnPacket = new RespawnPacket();
-            respawnPacket.setRuntimeEntityId(0); // Bedrock server behavior
-            respawnPacket.setPosition(entity.getBedrockPosition());
-            respawnPacket.setState(RespawnPacket.State.SERVER_READY);
-            session.sendUpstreamPacket(respawnPacket);
-
-            entity.updateBedrockMetadata();
-
-            MovePlayerPacket movePlayerPacket = new MovePlayerPacket();
-            movePlayerPacket.setRuntimeEntityId(entity.getGeyserId());
-            movePlayerPacket.setPosition(entity.getBedrockPosition());
-            movePlayerPacket.setRotation(entity.getBedrockRotation());
-            movePlayerPacket.setMode(MovePlayerPacket.Mode.RESPAWN);
-            session.sendUpstreamPacket(movePlayerPacket);
-
-            // Fixes incorrect rotation upon login
-            // Yes, even that's not respected by Bedrock. Try it out in singleplayer!
-            // Log out and back in - and you're looking elsewhere :)
-            entity.updateOwnRotation(entity.getYaw(), entity.getPitch(), entity.getHeadYaw());
+            session.getRespawnState().sendSpawnPosition(session);
             session.setSpawned(true);
 
             // Make sure the player moves away from (0, 32767, 0) before accepting movement packets

@@ -26,7 +26,6 @@
 package org.geysermc.geyser.translator.protocol.java.entity.player;
 
 import org.cloudburstmc.protocol.bedrock.data.AttributeData;
-import org.cloudburstmc.protocol.bedrock.packet.RespawnPacket;
 import org.cloudburstmc.protocol.bedrock.packet.UpdateAttributesPacket;
 import org.geysermc.geyser.entity.attribute.GeyserAttributeType;
 import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
@@ -46,14 +45,9 @@ public class JavaSetHealthTranslator extends PacketTranslator<ClientboundSetHeal
 
         float oldHealth = entity.getHealth();
         if (oldHealth <= 0f && Math.ceil(packet.getHealth()) > 0f) {
-            // Needed as of 1.18.30 (tested with a totem of undying on SPIGOT 1.12.2
-            // This shouldn't be triggered on a proper respawn because JavaSetHealthTranslator sets the health back to 20
+            // Recover the Bedrock death screen when Java restores health without a respawn packet.
             // https://github.com/GeyserMC/Geyser/issues/2957
-            RespawnPacket respawnPacket = new RespawnPacket();
-            respawnPacket.setRuntimeEntityId(0);
-            respawnPacket.setPosition(entity.getBedrockPosition());
-            respawnPacket.setState(RespawnPacket.State.SERVER_READY);
-            session.sendUpstreamPacket(respawnPacket);
+            session.sendRespawnReady();
         }
 
         entity.setHealth(packet.getHealth());

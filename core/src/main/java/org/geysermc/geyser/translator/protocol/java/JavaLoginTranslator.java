@@ -56,6 +56,7 @@ public class JavaLoginTranslator extends PacketTranslator<ClientboundLoginPacket
 
     @Override
     public void translate(GeyserSession session, ClientboundLoginPacket packet) {
+        session.getRespawnState().reset();
         SessionPlayerEntity entity = session.getPlayerEntity();
         entity.setEntityId(packet.getEntityId());
 

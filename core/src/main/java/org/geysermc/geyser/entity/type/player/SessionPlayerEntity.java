@@ -324,8 +324,19 @@ public class SessionPlayerEntity extends PlayerEntity {
         return this.health;
     }
 
+    @Override
+    public void setHealth(FloatEntityMetadata entityMetadata) {
+        if (entityMetadata.getPrimitiveValue() <= 0f) {
+            session.getRespawnState().onDeath();
+        }
+        super.setHealth(entityMetadata);
+    }
+
     public void setHealth(float health) {
         this.health = health;
+        if (health <= 0f) {
+            session.getRespawnState().onDeath();
+        }
     }
 
     @Override

@@ -104,8 +104,10 @@ public class PlayerEntity extends AvatarEntity implements GeyserPlayerEntity {
     }
 
     public void sendPlayer() {
-        if (session.getEntityCache().getPlayerEntity(uuid) == null)
+        if (session.getEntityCache().getPlayerEntity(uuid) == null
+            && !uuid.equals(session.getPlayerEntity().getUuid())) {
             return;
+        }
 
         session.getEntityCache().spawnEntity(this);
     }

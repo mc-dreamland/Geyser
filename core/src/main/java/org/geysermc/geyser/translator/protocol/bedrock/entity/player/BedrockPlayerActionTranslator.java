@@ -55,6 +55,9 @@ public class BedrockPlayerActionTranslator extends PacketTranslator<PlayerAction
         // This packet was used more before server auth movement was needed, but it's still used for a couple things...
         switch (packet.getAction()) {
             case RESPAWN -> {
+                if (!session.getRespawnState().complete()) {
+                    return;
+                }
                 SessionPlayerEntity entity = session.getPlayerEntity();
                 // Respawn process is finished and the server and client are both OK with respawning.
                 EntityEventPacket eventPacket = new EntityEventPacket();

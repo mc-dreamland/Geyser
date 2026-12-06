@@ -37,9 +37,14 @@ public class BedrockRespawnTranslator extends PacketTranslator<RespawnPacket> {
 
     @Override
     public void translate(GeyserSession session, RespawnPacket packet) {
-        if (packet.getState() == RespawnPacket.State.CLIENT_READY) {
-            ServerboundClientCommandPacket javaRespawnPacket = new ServerboundClientCommandPacket(ClientCommand.RESPAWN);
-            session.sendDownstreamGamePacket(javaRespawnPacket);
+        if (packet.getState() != RespawnPacket.State.CLIENT_READY) {
+            return;
+        }
+
+        switch (session.getRespawnState().onClientReady()) {
+            case REQUEST_JAVA_RESPAWN -> session.sendDownstreamGamePacket(new ServerboundClientCommandPacket(ClientCommand.RESPAWN));
+            case RESEND_SERVER_READY -> session.sendRespawnReady();
+            case IGNORE -> { }
         }
     }
 }

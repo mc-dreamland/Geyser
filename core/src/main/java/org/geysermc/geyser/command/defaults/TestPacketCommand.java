@@ -58,7 +58,6 @@ public class TestPacketCommand extends GeyserCommand {
                 .orElse(null);
 
         if (session != null) {
-            System.out.println("??");
 //            EntityEventPacket entityEventPacket = new EntityEventPacket();
 //            entityEventPacket.setData(0);
 //            entityEventPacket.setType(EntityEventType.DEATH);

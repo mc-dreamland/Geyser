@@ -100,6 +100,7 @@ import org.cloudburstmc.protocol.bedrock.packet.LevelSoundEventPacket;
 import org.cloudburstmc.protocol.bedrock.packet.NetworkStackLatencyPacket;
 import org.cloudburstmc.protocol.bedrock.packet.PlayStatusPacket;
 import org.cloudburstmc.protocol.bedrock.packet.RemoveEntityPacket;
+import org.cloudburstmc.protocol.bedrock.packet.RespawnPacket;
 import org.cloudburstmc.protocol.bedrock.packet.SetCommandsEnabledPacket;
 import org.cloudburstmc.protocol.bedrock.packet.SetEntityMotionPacket;
 import org.cloudburstmc.protocol.bedrock.packet.SetTimePacket;
@@ -439,6 +440,9 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource {
 
     @Setter
     private boolean spawned;
+
+    private final RespawnState respawnState = new RespawnState();
+
     /**
      * Accessed on the initial Java and Bedrock packet processing threads
      */
@@ -2189,6 +2193,15 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource {
      */
     public void sendUpstreamPacket(BedrockPacket packet) {
         upstream.sendPacket(packet);
+    }
+
+    public void sendRespawnReady() {
+        RespawnPacket packet = new RespawnPacket();
+        packet.setRuntimeEntityId(0); // Bedrock server behavior
+        packet.setPosition(getPlayerEntity().getBedrockPosition());
+        packet.setState(RespawnPacket.State.SERVER_READY);
+        sendUpstreamPacket(packet);
+        getRespawnState().onServerReady();
     }
 
     /**
