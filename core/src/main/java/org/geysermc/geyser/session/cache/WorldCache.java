@@ -189,6 +189,13 @@ public final class WorldCache {
         ChunkUtils.updateBlock(session, blockState, position);
     }
 
+    /**
+     * Whether the server has yet to answer a block change predicted at this position.
+     */
+    public boolean hasUnverifiedPrediction(Vector3i position) {
+        return this.unverifiedPredictions.containsKey(position);
+    }
+
     public void endPredictionsUpTo(int sequence) {
         if (this.unverifiedPredictions.isEmpty()) {
             return;
