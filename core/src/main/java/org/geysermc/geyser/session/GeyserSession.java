@@ -1533,6 +1533,10 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource {
         bookEditCache.checkForSend();
 
         GeyserItemStack oldItem = playerInventoryHolder.inventory().getItemInHand();
+        // The new slot's first use may arrive before Java clears the old main-hand state.
+        if (playerEntity.getUsedItemHand() == Hand.MAIN_HAND && playerEntity.getFlag(EntityFlag.USING_ITEM)) {
+            playerEntity.setFlag(EntityFlag.USING_ITEM, false);
+        }
         playerInventoryHolder.inventory().setHeldItemSlot(slot);
         sendDownstreamGamePacket(new ServerboundSetCarriedItemPacket(slot));
 

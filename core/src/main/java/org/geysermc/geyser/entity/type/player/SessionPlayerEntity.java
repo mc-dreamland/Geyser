@@ -67,6 +67,7 @@ import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.Pose;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.ByteEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.FloatEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.GameMode;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
 import org.geysermc.mcprotocollib.protocol.data.game.item.ItemStack;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.Equippable;
@@ -80,6 +81,9 @@ import java.util.UUID;
  * The entity class specifically for a {@link GeyserSession}'s player.
  */
 public class SessionPlayerEntity extends PlayerEntity {
+    @Getter
+    private Hand usedItemHand = Hand.MAIN_HAND;
+
     /**
      * Used to fix some inconsistencies, especially in respawning.
      */
@@ -502,6 +506,7 @@ public class SessionPlayerEntity extends PlayerEntity {
 
         byte xd = entityMetadata.getPrimitiveValue();
         boolean isUsingOffhand = (xd & 0x02) == 0x02;
+        usedItemHand = isUsingOffhand ? Hand.OFF_HAND : Hand.MAIN_HAND;
         if (session.getWorldCache().hasCooldown(isUsingOffhand ? getOffHandItem() : getMainHandItem())) {
             setFlag(EntityFlag.BLOCKING, false);
         }
@@ -516,6 +521,7 @@ public class SessionPlayerEntity extends PlayerEntity {
     @Override
     public void resetMetadata() {
         super.resetMetadata();
+        usedItemHand = Hand.MAIN_HAND;
 
         // Reset air
         this.resetAir();

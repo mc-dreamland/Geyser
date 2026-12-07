@@ -117,15 +117,9 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
         // Send book updates before opening inventories
         session.getBookEditCache().checkForSend();
 
-        // Bedrock can send this action before MobEquipmentPacket in the same tick.
-        // Synchronize the selected slot first so use/drop targets the correct Java item.
-        if (packet.getHotbarSlot() != session.getPlayerInventory().getHeldItemSlot()) {
-            session.switchHeldSlot(packet.getHotbarSlot());
-        }
-
-        if (packet.getTransactionType() == InventoryTransactionType.ITEM_RELEASE) {
-            GeyserItemStack heldItem = session.getPlayerInventory().getItemInHand();
-            String heldItemIdentifier = heldItem.isEmpty() ? "minecraft:air" : heldItem.asItem().javaIdentifier();
+        // Only these transactions encode the selected slot and can precede MobEquipmentPacket.
+        switch (packet.getTransactionType()) {
+            case ITEM_USE, ITEM_USE_ON_ENTITY, ITEM_RELEASE -> session.switchHeldSlot(packet.getHotbarSlot());
         }
 
         switch (packet.getTransactionType()) {
