@@ -2633,7 +2633,12 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource {
 
     @Override
     public @NonNull InputMode inputMode() {
-        return InputMode.values()[inputCache.getInputMode().ordinal()]; //todo
+        return switch (inputCache.getInputMode()) {
+            case MOUSE -> InputMode.KEYBOARD_MOUSE;
+            case TOUCH -> InputMode.TOUCH;
+            case GAMEPAD -> InputMode.CONTROLLER;
+            default -> InputMode.UNKNOWN;
+        };
     }
 
     @Override
