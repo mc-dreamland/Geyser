@@ -47,7 +47,7 @@ public class JavaSetHealthTranslator extends PacketTranslator<ClientboundSetHeal
         if (oldHealth <= 0f && Math.ceil(packet.getHealth()) > 0f) {
             // Recover the Bedrock death screen when Java restores health without a respawn packet.
             // https://github.com/GeyserMC/Geyser/issues/2957
-            session.sendRespawnReady();
+            session.getRespawnState().onHealthRestored(session);
         }
 
         entity.setHealth(packet.getHealth());

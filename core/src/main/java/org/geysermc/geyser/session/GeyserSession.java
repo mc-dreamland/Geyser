@@ -2201,7 +2201,6 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource {
         packet.setPosition(getPlayerEntity().getBedrockPosition());
         packet.setState(RespawnPacket.State.SERVER_READY);
         sendUpstreamPacket(packet);
-        getRespawnState().onServerReady();
     }
 
     /**

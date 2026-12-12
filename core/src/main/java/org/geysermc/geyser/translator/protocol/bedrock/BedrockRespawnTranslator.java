@@ -44,6 +44,7 @@ public class BedrockRespawnTranslator extends PacketTranslator<RespawnPacket> {
         switch (session.getRespawnState().onClientReady()) {
             case REQUEST_JAVA_RESPAWN -> session.sendDownstreamGamePacket(new ServerboundClientCommandPacket(ClientCommand.RESPAWN));
             case RESEND_SERVER_READY -> session.sendRespawnReady();
+            case SEND_PENDING_POSITION -> session.getRespawnState().sendPendingPosition(session);
             case IGNORE -> { }
         }
     }

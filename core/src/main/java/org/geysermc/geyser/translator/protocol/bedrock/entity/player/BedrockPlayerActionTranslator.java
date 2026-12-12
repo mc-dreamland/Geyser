@@ -55,27 +55,34 @@ public class BedrockPlayerActionTranslator extends PacketTranslator<PlayerAction
         // This packet was used more before server auth movement was needed, but it's still used for a couple things...
         switch (packet.getAction()) {
             case RESPAWN -> {
-                if (!session.getRespawnState().complete()) {
+                boolean completed = session.getRespawnState().complete();
+                if (!completed && !session.getRespawnState().isWaitingForJavaRespawn()) {
                     return;
                 }
                 SessionPlayerEntity entity = session.getPlayerEntity();
-                // Respawn process is finished and the server and client are both OK with respawning.
-                EntityEventPacket eventPacket = new EntityEventPacket();
-                eventPacket.setRuntimeEntityId(entity.getGeyserId());
-                eventPacket.setType(EntityEventType.RESPAWN);
-                eventPacket.setData(0);
-                session.sendUpstreamPacket(eventPacket);
-                // Resend attributes or else in rare cases the user can think they're not dead when they are, upon joining the server
+                if (completed) {
+                    EntityEventPacket eventPacket = new EntityEventPacket();
+                    eventPacket.setRuntimeEntityId(entity.getGeyserId());
+                    eventPacket.setType(EntityEventType.RESPAWN);
+                    eventPacket.setData(0);
+                    session.sendUpstreamPacket(eventPacket);
+                }
+
+                // The client can think it is alive while joining a Java server that still considers it dead.
                 UpdateAttributesPacket attributesPacket = new UpdateAttributesPacket();
                 attributesPacket.setRuntimeEntityId(entity.getGeyserId());
                 attributesPacket.getAttributes().addAll(entity.getAttributes().values());
                 session.sendUpstreamPacket(attributesPacket);
+                if (!completed) {
+                    return;
+                }
 
                 // Bounding box must be sent after a player dies and respawns since 1.19.40
                 entity.updateBoundingBox();
 
                 // Needed here since 1.19.81 for dimension switching
                 session.getEntityCache().updateBossBars();
+                session.getRespawnState().sendPendingPosition(session);
             }
             case STOP_SLEEP -> {
                 ServerboundPlayerCommandPacket stopSleepingPacket = new ServerboundPlayerCommandPacket(session.getPlayerEntity().getEntityId(), PlayerState.LEAVE_BED);

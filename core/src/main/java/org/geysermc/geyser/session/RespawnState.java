@@ -22,63 +22,66 @@
 
 package org.geysermc.geyser.session;
 
-import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.protocol.bedrock.packet.MovePlayerPacket;
 import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
 
-import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.TimeUnit;
-
 /** Tracks the Bedrock respawn handshake independently of position and chunk initialization. */
 public final class RespawnState {
-    private static final long POSITION_SETTLE_MILLIS = 100;
-
     private Phase phase = Phase.IDLE;
-    private @Nullable ScheduledFuture<?> pendingPosition;
+    // A new Java respawn can supply a position while Bedrock is still acknowledging the previous one.
+    private boolean awaitingClient;
 
     public void reset() {
-        cancelPendingPosition();
         phase = Phase.IDLE;
+        awaitingClient = false;
     }
 
     public void onDeath() {
-        cancelPendingPosition();
         phase = Phase.WAITING_FOR_JAVA;
+        awaitingClient = false;
     }
 
     public void onJavaRespawn() {
-        cancelPendingPosition();
         phase = Phase.WAITING_FOR_POSITION;
     }
 
     public void sendSpawnPosition(GeyserSession session) {
-        if (phase != Phase.WAITING_FOR_POSITION) {
+        if (awaitingClient) {
+            phase = Phase.POSITION_PENDING;
+        } else {
             sendSpawnPositionNow(session);
-            return;
         }
-
-        // Keep just the latest position during the coalescing window.
-        cancelPendingPosition();
-        pendingPosition = session.scheduleInEventLoop(() -> {
-            pendingPosition = null;
-            sendSpawnPositionNow(session);
-        }, POSITION_SETTLE_MILLIS, TimeUnit.MILLISECONDS);
     }
 
     public boolean isPositionPending() {
-        return pendingPosition != null;
+        return phase == Phase.POSITION_PENDING;
     }
 
-    private void cancelPendingPosition() {
-        if (pendingPosition != null) {
-            pendingPosition.cancel(false);
-            pendingPosition = null;
+    public void sendPendingPosition(GeyserSession session) {
+        if (isPositionPending()) {
+            sendSpawnPositionNow(session);
         }
+    }
+
+    public boolean isWaitingForJavaRespawn() {
+        return phase == Phase.WAITING_FOR_JAVA;
+    }
+
+    public void onHealthRestored(GeyserSession session) {
+        if (isWaitingForJavaRespawn()) {
+            sendServerReady(session);
+        }
+    }
+
+    private void sendServerReady(GeyserSession session) {
+        phase = Phase.IDLE;
+        awaitingClient = true;
+        session.sendRespawnReady();
     }
 
     private void sendSpawnPositionNow(GeyserSession session) {
         SessionPlayerEntity entity = session.getPlayerEntity();
-        session.sendRespawnReady();
+        sendServerReady(session);
         entity.updateBedrockMetadata();
 
         MovePlayerPacket movePlayerPacket = new MovePlayerPacket();
@@ -94,31 +97,30 @@ public final class RespawnState {
         entity.updateOwnRotation(entity.getYaw(), entity.getPitch(), entity.getHeadYaw());
     }
 
-    public void onServerReady() {
-        phase = Phase.WAITING_FOR_CLIENT;
-    }
-
     public ClientReadyAction onClientReady() {
         return switch (phase) {
             case WAITING_FOR_JAVA -> ClientReadyAction.REQUEST_JAVA_RESPAWN;
-            case WAITING_FOR_CLIENT -> ClientReadyAction.RESEND_SERVER_READY;
-            case IDLE, WAITING_FOR_POSITION -> ClientReadyAction.IGNORE;
+            case IDLE -> awaitingClient ? ClientReadyAction.RESEND_SERVER_READY : ClientReadyAction.IGNORE;
+            case WAITING_FOR_POSITION -> {
+                // The retry supersedes the in-flight reply. Send when the latest position arrives.
+                awaitingClient = false;
+                yield ClientReadyAction.IGNORE;
+            }
+            case POSITION_PENDING -> ClientReadyAction.SEND_PENDING_POSITION;
         };
     }
 
     public boolean complete() {
-        if (phase != Phase.WAITING_FOR_CLIENT) {
-            return false;
-        }
-        reset();
-        return true;
+        boolean completed = awaitingClient;
+        awaitingClient = false;
+        return completed;
     }
 
     private enum Phase {
-        IDLE, WAITING_FOR_JAVA, WAITING_FOR_POSITION, WAITING_FOR_CLIENT
+        IDLE, WAITING_FOR_JAVA, WAITING_FOR_POSITION, POSITION_PENDING
     }
 
     public enum ClientReadyAction {
-        REQUEST_JAVA_RESPAWN, RESEND_SERVER_READY, IGNORE
+        REQUEST_JAVA_RESPAWN, RESEND_SERVER_READY, SEND_PENDING_POSITION, IGNORE
     }
 }
