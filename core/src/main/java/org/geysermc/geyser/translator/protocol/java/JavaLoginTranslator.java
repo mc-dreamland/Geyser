@@ -57,6 +57,8 @@ public class JavaLoginTranslator extends PacketTranslator<ClientboundLoginPacket
     @Override
     public void translate(GeyserSession session, ClientboundLoginPacket packet) {
         session.getRespawnState().reset();
+        boolean immediateRespawn = !packet.isEnableRespawnScreen();
+        session.getRespawnState().setImmediateRespawn(immediateRespawn);
         SessionPlayerEntity entity = session.getPlayerEntity();
         entity.setEntityId(packet.getEntityId());
 
@@ -115,7 +117,7 @@ public class JavaLoginTranslator extends PacketTranslator<ClientboundLoginPacket
 
         // Send if client should show respawn screen
         GameRulesChangedPacket gamerulePacket = new GameRulesChangedPacket();
-        gamerulePacket.getGameRules().add(new GameRuleData<>("doimmediaterespawn", !packet.isEnableRespawnScreen()));
+        gamerulePacket.getGameRules().add(new GameRuleData<>("doimmediaterespawn", immediateRespawn));
         session.sendUpstreamPacket(gamerulePacket);
 
         session.setReducedDebugInfo(packet.isReducedDebugInfo());

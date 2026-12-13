@@ -22,34 +22,75 @@
 
 package org.geysermc.geyser.session;
 
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.protocol.bedrock.packet.MovePlayerPacket;
 import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
 
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+
 /** Tracks the Bedrock respawn handshake independently of position and chunk initialization. */
 public final class RespawnState {
+    private static final long RESPAWN_WINDOW_MILLIS = 300;
+
     private Phase phase = Phase.IDLE;
-    // A new Java respawn can supply a position while Bedrock is still acknowledging the previous one.
+    private boolean immediateRespawn;
+    private boolean waitForClick;
     private boolean awaitingClient;
+    private @Nullable ScheduledFuture<?> window;
 
     public void reset() {
+        closeWindow();
         phase = Phase.IDLE;
+        waitForClick = false;
         awaitingClient = false;
+    }
+
+    public void setImmediateRespawn(boolean immediateRespawn) {
+        this.immediateRespawn = immediateRespawn;
     }
 
     public void onDeath() {
+        if (isWaitingForJavaRespawn()) {
+            return; // Death can be reported by both an entity event and a health update.
+        }
+        reset();
         phase = Phase.WAITING_FOR_JAVA;
-        awaitingClient = false;
+        waitForClick = true;
     }
 
     public void onJavaRespawn() {
+        if (phase == Phase.IDLE || phase == Phase.SPAWN_SENT || (phase == Phase.REPLY_SENT && window == null)) {
+            // A late acknowledgement can still be handled until another spawn supersedes it.
+            reset();
+            return;
+        }
         phase = Phase.WAITING_FOR_POSITION;
     }
 
     public void sendSpawnPosition(GeyserSession session) {
-        if (awaitingClient) {
-            phase = Phase.POSITION_PENDING;
-        } else {
+        if (isWaitingForJavaRespawn()) {
+            // An initial position can arrive for a player who is still dead on the Java server.
             sendSpawnPositionNow(session);
+        } else if (phase == Phase.IDLE || phase == Phase.SPAWN_SENT) {
+            phase = Phase.SPAWN_SENT;
+            sendSpawnPositionNow(session);
+        } else if (awaitingClient && window != null) {
+            phase = Phase.POSITION_PENDING;
+        } else if (waitForClick && !immediateRespawn) {
+            phase = Phase.POSITION_PENDING;
+            if (window == null) {
+                // Java can force respawn even while the Bedrock death screen is enabled.
+                window = session.scheduleInEventLoop(() -> {
+                    window = null;
+                    waitForClick = false;
+                    if (isPositionPending()) {
+                        sendDeathPosition(session, true);
+                    }
+                }, RESPAWN_WINDOW_MILLIS, TimeUnit.MILLISECONDS);
+            }
+        } else {
+            sendDeathPosition(session, !awaitingClient);
         }
     }
 
@@ -59,8 +100,12 @@ public final class RespawnState {
 
     public void sendPendingPosition(GeyserSession session) {
         if (isPositionPending()) {
-            sendSpawnPositionNow(session);
+            sendDeathPosition(session, false);
         }
+    }
+
+    public void retryPendingPosition(GeyserSession session) {
+        sendDeathPosition(session, !awaitingClient);
     }
 
     public boolean isWaitingForJavaRespawn() {
@@ -69,19 +114,39 @@ public final class RespawnState {
 
     public void onHealthRestored(GeyserSession session) {
         if (isWaitingForJavaRespawn()) {
-            sendServerReady(session);
+            markDeathReplySent(session, true);
+            session.sendRespawnReady();
         }
     }
 
-    private void sendServerReady(GeyserSession session) {
-        phase = Phase.IDLE;
+    private void closeWindow() {
+        if (window != null) {
+            window.cancel(false);
+            window = null;
+        }
+    }
+
+    private void markDeathReplySent(GeyserSession session, boolean openWindow) {
+        phase = Phase.REPLY_SENT;
+        waitForClick = false;
         awaitingClient = true;
-        session.sendRespawnReady();
+        if (openWindow) {
+            closeWindow();
+            window = session.scheduleInEventLoop(() -> {
+                window = null;
+                sendPendingPosition(session);
+            }, RESPAWN_WINDOW_MILLIS, TimeUnit.MILLISECONDS);
+        }
+    }
+
+    private void sendDeathPosition(GeyserSession session, boolean openWindow) {
+        markDeathReplySent(session, openWindow);
+        sendSpawnPositionNow(session);
     }
 
     private void sendSpawnPositionNow(GeyserSession session) {
         SessionPlayerEntity entity = session.getPlayerEntity();
-        sendServerReady(session);
+        session.sendRespawnReady();
         entity.updateBedrockMetadata();
 
         MovePlayerPacket movePlayerPacket = new MovePlayerPacket();
@@ -99,25 +164,36 @@ public final class RespawnState {
 
     public ClientReadyAction onClientReady() {
         return switch (phase) {
-            case WAITING_FOR_JAVA -> ClientReadyAction.REQUEST_JAVA_RESPAWN;
-            case IDLE -> awaitingClient ? ClientReadyAction.RESEND_SERVER_READY : ClientReadyAction.IGNORE;
+            case WAITING_FOR_JAVA -> {
+                waitForClick = false;
+                yield ClientReadyAction.REQUEST_JAVA_RESPAWN;
+            }
+            case IDLE -> ClientReadyAction.IGNORE;
+            case SPAWN_SENT, REPLY_SENT -> ClientReadyAction.RESEND_SERVER_READY;
             case WAITING_FOR_POSITION -> {
-                // The retry supersedes the in-flight reply. Send when the latest position arrives.
-                awaitingClient = false;
-                yield ClientReadyAction.IGNORE;
+                waitForClick = false;
+                closeWindow();
+                yield ClientReadyAction.IGNORE; // Reply when the latest Java position arrives.
             }
             case POSITION_PENDING -> ClientReadyAction.SEND_PENDING_POSITION;
         };
     }
 
     public boolean complete() {
-        boolean completed = awaitingClient;
-        awaitingClient = false;
-        return completed;
+        if (!awaitingClient && phase != Phase.SPAWN_SENT) {
+            return false;
+        }
+        if (isPositionPending()) {
+            closeWindow();
+            awaitingClient = false;
+        } else {
+            reset();
+        }
+        return true;
     }
 
     private enum Phase {
-        IDLE, WAITING_FOR_JAVA, WAITING_FOR_POSITION, POSITION_PENDING
+        IDLE, SPAWN_SENT, WAITING_FOR_JAVA, WAITING_FOR_POSITION, POSITION_PENDING, REPLY_SENT
     }
 
     public enum ClientReadyAction {
