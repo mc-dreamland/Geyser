@@ -25,9 +25,6 @@
 
 package org.geysermc.geyser.translator.protocol.java.entity;
 
-import org.cloudburstmc.protocol.bedrock.data.entity.EntityEventType;
-import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
-import org.cloudburstmc.protocol.bedrock.packet.EntityEventPacket;
 import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.entity.type.Leashable;
 import org.geysermc.geyser.session.GeyserSession;
@@ -43,27 +40,15 @@ public class JavaSetEntityLinkTranslator extends PacketTranslator<ClientboundSet
 
     @Override
     public void translate(GeyserSession session, ClientboundSetEntityLinkPacket packet) {
-        Entity holderId = session.getEntityCache().getEntityByJavaId(packet.getEntityId());
-        if (!(holderId instanceof Leashable asLeashable)) {
+        var cache = session.getEntityCache();
+        Entity leashed = cache.getEntityByJavaId(packet.getEntityId());
+        if (!(leashed instanceof Leashable leashable)) {
             return;
         }
 
-        Entity attachedToId = session.getEntityCache().getEntityByJavaId(packet.getAttachedToId());
-        if (attachedToId == null || packet.getAttachedToId() == 0) {
-            // Is not being leashed
-            holderId.setFlag(EntityFlag.LEASHED, false);
-            asLeashable.setLeashHolderBedrockId(-1L);
-            holderId.updateBedrockMetadata();
-            EntityEventPacket eventPacket = new EntityEventPacket();
-            eventPacket.setRuntimeEntityId(holderId.getGeyserId());
-            eventPacket.setType(EntityEventType.REMOVE_LEASH);
-            eventPacket.setData(0);
-            session.sendUpstreamPacket(eventPacket);
-            return;
-        }
-
-        holderId.setFlag(EntityFlag.LEASHED, true);
-        asLeashable.setLeashHolderBedrockId(attachedToId.getGeyserId());
-        holderId.updateBedrockMetadata();
+        int holderId = packet.getAttachedToId();
+        Entity holder = holderId == 0 ? null : cache.getEntityByJavaId(holderId);
+        cache.setDelayedLeashHolder(leashed, holder == null ? holderId : 0);
+        leashable.setLeashHolder(holder);
     }
 }
