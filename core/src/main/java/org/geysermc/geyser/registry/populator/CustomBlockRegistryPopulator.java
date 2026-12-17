@@ -213,8 +213,15 @@ public class CustomBlockRegistryPopulator {
 
         Map<CustomBlockData, Set<Integer>> extendedCollisionBoxes = new HashMap<>();
         Map<BoxComponent, CustomBlockData> extendedCollisionBoxSet = new HashMap<>();
+        Set<String> identifiers = new ObjectOpenHashSet<>();
+        for (CustomBlockData registered : CUSTOM_BLOCKS) {
+            identifiers.add(registered.identifier());
+        }
         MappingsConfigReader mappingsConfigReader = new MappingsConfigReader();
         mappingsConfigReader.loadBlockMappingsFromJson((key, block) -> {
+            if (!identifiers.add(block.data().identifier())) {
+                throw new IllegalArgumentException("Another custom block was already registered under the identifier: " + block.data().identifier());
+            }
             CUSTOM_BLOCKS.add(block.data());
             if (block.overrideItem() && !block.replaceSkull()) {
                 CUSTOM_BLOCK_ITEM_OVERRIDES.put(block.javaIdentifier(), block.data());
