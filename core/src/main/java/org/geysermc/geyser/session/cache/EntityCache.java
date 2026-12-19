@@ -66,6 +66,10 @@ public class EntityCache {
     private final Int2IntMap delayedLeashHolders = new Int2IntOpenHashMap();
     private final Map<UUID, PlayerEntity> playerEntities = new Object2ObjectOpenHashMap<>();
     private final Map<UUID, BossBar> bossBars = new Object2ObjectOpenHashMap<>();
+    private int bossBarGeneration;
+    private boolean delayingBossBars;
+    private static final int SWITCH_DELAY_MS = Math.max(0, Integer.getInteger("Geyser.BossBarSwitchDelayMs", 800));
+
     private final Map<UUID, SerializedSkin> v860ConfirmedPlayerListEntries = new Object2ObjectOpenHashMap<>();
     private final Map<UUID, SerializedSkin> v860PlayerSkins = new Object2ObjectOpenHashMap<>();
 
@@ -321,8 +325,13 @@ public class EntityCache {
     }
 
     public void addBossBar(UUID uuid, BossBar bossBar) {
-        bossBars.put(uuid, bossBar);
-        bossBar.addBossBar();
+        BossBar previous = bossBars.put(uuid, bossBar);
+        if (previous != null) {
+            previous.removeBossBar();
+        }
+        if (canShowBossBars()) {
+            bossBar.show(false);
+        }
     }
 
     public BossBar getBossBar(UUID uuid) {
@@ -336,8 +345,45 @@ public class EntityCache {
         }
     }
 
+    private boolean canShowBossBars() {
+        return !delayingBossBars && session.isSpawned() && session.getUpstream().isInitialized();
+    }
+
+    public void beginBossBarDimensionChange() {
+        // The client drops actors on a dimension switch, but Java may retain their bars.
+        bossBars.values().forEach(BossBar::removeBossBar);
+        delayingBossBars = session.getUpstream().isInitialized() && SWITCH_DELAY_MS > 0;
+        bossBarGeneration++;
+    }
+
+    public void showPendingBossBars() {
+        if (!delayingBossBars) {
+            showBossBars(false);
+            return;
+        }
+
+        // Start at Java spawn, even if ADD arrives later. A same-position teleport can
+        // clear the teleport cache without a Bedrock acknowledgement.
+        int generation = bossBarGeneration;
+        session.scheduleInEventLoop(() -> {
+            if (generation != bossBarGeneration) {
+                return;
+            }
+            delayingBossBars = false;
+            showBossBars(false);
+        }, SWITCH_DELAY_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
+    }
+
     public void updateBossBars() {
-        bossBars.values().forEach(BossBar::updateBossBar);
+        showBossBars(true);
+    }
+
+    private void showBossBars(boolean refresh) {
+        if (!bossBars.isEmpty() && canShowBossBars()) {
+            for (BossBar bar : bossBars.values()) {
+                bar.show(refresh);
+            }
+        }
     }
 
     public List<Tickable> getTickableEntities() {
@@ -345,6 +391,8 @@ public class EntityCache {
     }
 
     public void removeAllBossBars() {
+        bossBarGeneration++;
+        delayingBossBars = false;
         bossBars.values().forEach(BossBar::removeBossBar);
         bossBars.clear();
     }

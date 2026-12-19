@@ -136,6 +136,7 @@ public class DimensionUtils {
             // Will be re-adjusted on spawn
         }
 
+        session.getEntityCache().beginBossBarDimensionChange();
         Vector3f pos = Vector3f.from(0, Short.MAX_VALUE, 0);
 
         if (!session.isQuickSwitchDimension()) {

@@ -96,6 +96,7 @@ public class JavaPlayerPositionTranslator extends PacketTranslator<ClientboundPl
             }
 
             ChunkUtils.updateChunkPosition(session, entityPosition.toInt());
+            session.getEntityCache().showPendingBossBars();
 
             if (session.getGeyser().config().debugMode()) {
                 session.getGeyser().getLogger().debug("Spawned player at " + packet.getPosition());

@@ -65,6 +65,9 @@ public class JavaLoginTranslator extends PacketTranslator<ClientboundLoginPacket
         PlayerSpawnInfo spawnInfo = packet.getCommonPlayerSpawnInfo();
         JavaDimension newDimension = session.getRegistryCache().registry(JavaRegistries.DIMENSION_TYPE).byId(spawnInfo.getDimension());
 
+        // Discard the previous server's bars even when switching again before its first position.
+        session.getEntityCache().removeAllBossBars();
+
         // If the player is already initialized and a join game packet is sent, they
         // are swapping servers
         if (session.isSpawned()) {
@@ -77,8 +80,6 @@ public class JavaLoginTranslator extends PacketTranslator<ClientboundLoginPacket
 //                DimensionUtils.fastSwitchDimension(session, fakeDim);
 //            }
 
-            // Remove all bossbars
-            session.getEntityCache().removeAllBossBars();
             // Remove extra hearts, hunger, etc.
             entity.resetAttributes();
             entity.resetMetadata();
