@@ -44,7 +44,8 @@ import java.util.List;
 
 public class WrittenBookItem extends Item {
     public static final int MAXIMUM_PAGE_EDIT_LENGTH = 1024;
-    public static final int MAXIMUM_PAGE_COUNT = 100; // Java edition limit. Bedrock edition has a limit of 50 pages.
+    public static final int MAXIMUM_PAGE_COUNT = 100; // Java edition limit
+    public static final int MAXIMUM_BEDROCK_PAGE_COUNT = 50;
     public static final int MAXIMUM_TITLE_LENGTH = 16;
 
     /**
@@ -54,7 +55,6 @@ public class WrittenBookItem extends Item {
      * limits instead; the Java-side item is authoritative and stays complete.
      * https://github.com/GeyserMC/Geyser/issues/6098
      */
-    public static final int MAXIMUM_BEDROCK_PAGE_COUNT = 50;
     public static final int MAXIMUM_BEDROCK_PAGE_LENGTH = 256;
 
     static String boundedText(String text, int maximumLength) {
