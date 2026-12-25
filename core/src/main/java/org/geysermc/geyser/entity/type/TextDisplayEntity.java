@@ -56,35 +56,39 @@ public class TextDisplayEntity extends DisplayBaseEntity {
     private int lineCount;
 
     public TextDisplayEntity(GeyserSession session, int entityId, long geyserId, UUID uuid, EntityDefinition<?> definition, Vector3f position, Vector3f motion, float yaw, float pitch, float headYaw) {
-        super(session, entityId, geyserId, uuid, definition, position.add(0, definition.offset(), 0), motion, yaw, pitch, headYaw);
+        super(session, entityId, geyserId, uuid, definition, position, motion, yaw, pitch, headYaw);
+    }
+
+    @Override
+    public void spawnEntity() {
+        Vector3f javaPosition = position;
+        position = toBedrockPosition(javaPosition);
+        super.spawnEntity();
+        position = javaPosition;
     }
 
     @Override
     public void moveRelativeRaw(double relX, double relY, double relZ, float yaw, float pitch, float headYaw, boolean isOnGround) {
-        super.moveRelativeRaw(relX, relY + definition.offset(), relZ, yaw, pitch, headYaw, isOnGround);
-    }
-
-    /**
-     * Calculates the Y offset needed to match Java Edition's text centering
-     * behavior for multi-line text displays.
-     * <p>
-     * In Java Edition, multi-line text displays are centered vertically.
-     * This value differs from the 0.1414f multiplier used in {@link org.geysermc.geyser.util.EntityUtils}
-     * for text displays mounted on players, as this handles the base positioning
-     * rather than mount offset calculations.
-     * 
-     * @return the Y offset to apply based on the number of lines
-     */
-    private float calculateLineOffset() {
-        if (lineCount == 0) {
-            return 0;
-        }
-        return LINE_HEIGHT_OFFSET * lineCount;
+        moveAbsoluteRaw(position.add(relX, relY, relZ), yaw, pitch, headYaw, isOnGround, false);
     }
 
     @Override
     public void moveAbsoluteRaw(Vector3f position, float yaw, float pitch, float headYaw, boolean isOnGround, boolean teleported) {
-        super.moveAbsoluteRaw(position.add(0, calculateLineOffset(), 0), yaw, pitch, headYaw, isOnGround, teleported);
+        super.moveAbsoluteRaw(toBedrockPosition(position), yaw, pitch, headYaw, isOnGround, teleported);
+        this.position = position;
+    }
+
+    /**
+     * Applies the armor stand, line count and translation offsets to a Java position.
+     * <p>
+     * {@link #position} always holds the Java position, so that these offsets are never applied more than once.
+     * The line offset differs from the 0.1414f multiplier used in {@link org.geysermc.geyser.util.EntityUtils}
+     * for text displays mounted on players, as this handles the base positioning rather than mount offset calculations.
+     */
+    private Vector3f toBedrockPosition(Vector3f javaPosition) {
+        Vector3f bedrockPosition = javaPosition.up(definition.offset() + LINE_HEIGHT_OFFSET * lineCount);
+        Vector3f translation = getTranslation();
+        return translation == null ? bedrockPosition : bedrockPosition.add(translation);
     }
 
     @Override
