@@ -35,6 +35,7 @@ import org.geysermc.geyser.entity.type.player.AvatarEntity;
 import org.cloudburstmc.protocol.bedrock.data.skin.SerializedSkin;
 import java.awt.Color;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 public class PlayerListUtils {
     public static PlayerListPacket.Entry forSkullPlayerEntity(AvatarEntity entity, SerializedSkin skin) {
@@ -63,6 +64,25 @@ public class PlayerListUtils {
     }
 
     static final int MAX_PLAYER_LIST_PACKET_ENTRIES = 1000;
+    private static final int TEMPORARY_ENTRY_LIFETIME_MS = Math.max(0, Integer.getInteger("Geyser.TemporarySkinEntryLifetimeMs", 400));
+
+    /**
+     * Removes an entry that was only added to apply a skin, unless it was replaced by a newer one
+     * or the player became listed in the meantime. Must be called on the session event loop.
+     */
+    public static void scheduleTemporaryEntryRemoval(GeyserSession session, PlayerListPacket.Entry entry) {
+        EntityCache entityCache = session.getEntityCache();
+        entityCache.trackTemporaryPlayerListEntry(entry);
+        session.scheduleInEventLoop(() -> {
+            if (!entityCache.finishTemporaryPlayerListEntry(entry)) {
+                return;
+            }
+            AvatarEntity player = entityCache.getPlayerEntity(entry.getUuid());
+            if (player == null || !player.isListed()) {
+                batchSendPlayerList(session, List.of(new PlayerListPacket.Entry(entry.getUuid())), PlayerListPacket.Action.REMOVE);
+            }
+        }, TEMPORARY_ENTRY_LIFETIME_MS, TimeUnit.MILLISECONDS);
+    }
 
     /**
      * Sends a player list packet to the client with the given entries.

@@ -182,7 +182,7 @@ public class SkinManager {
 
         boolean self = entity.getUuid().equals(session.getPlayerEntity().getUuid());
         boolean modern = GameProtocol.is1_21_130orHigher(session.protocolVersion());
-        if (self || (modern && !entity.isListed())) {
+        if (self || !entity.isListed()) {
             PlayerListPacket.Entry updatedEntry = buildEntryManually(
                 session,
                 entity.getUuid(),
@@ -194,10 +194,12 @@ public class SkinManager {
                 color
             );
 
-            if (modern) {
+            if (!self) {
+                sendUnlistedSkin(session, entity, updatedEntry);
+            } else if (modern) {
                 session.scheduleInEventLoop(() -> {
-                    if (!session.isClosed() && (self || entity.isValid())) {
-                        PlayerListUtils.sendSkinUsingPlayerList(session, updatedEntry, entity, self || entity.isListed());
+                    if (!session.isClosed()) {
+                        PlayerListUtils.sendSkinUsingPlayerList(session, updatedEntry, entity, true);
                     }
                 }, 100, TimeUnit.MILLISECONDS);
             } else if (GameProtocol.isV860(session)) {
@@ -237,6 +239,37 @@ public class SkinManager {
                 }
             });
         }
+    }
+
+    /**
+     * NetEase clients only apply a skin after a player list ADD followed by ConfirmSkin. Entities the Java server
+     * doesn't list (e.g. NPCs) therefore need a player list entry that only exists while the skin is applied.
+     */
+    private static void sendUnlistedSkin(GeyserSession session, AvatarEntity entity, PlayerListPacket.Entry entry) {
+        if (!GameProtocol.isV860(session)) {
+            session.scheduleInEventLoop(() -> {
+                if (!session.isClosed() && entity.isValid()) {
+                    PlayerListUtils.sendPlayerListAddAndConfirmSkinInEventLoop(session, entry);
+                    PlayerListUtils.scheduleTemporaryEntryRemoval(session, entry);
+                }
+            }, 100, TimeUnit.MILLISECONDS);
+            return;
+        }
+
+        session.ensureInEventLoop(() -> {
+            // Must be checked before recording the skin, or the next spawn would be suppressed
+            if (session.isClosed() || !entity.isValid()) {
+                return;
+            }
+            switch (session.getEntityCache().prepareV860PlayerSkin(entity.getUuid(), entry.getSkin())) {
+                case SEND -> PlayerListUtils.sendPlayerListAddAndConfirmSkinInEventLoop(session, entry);
+                case REFRESH -> entity.refreshSkin(entry);
+                case SUPPRESS -> {
+                    return;
+                }
+            }
+            PlayerListUtils.scheduleTemporaryEntryRemoval(session, entry);
+        });
     }
 
     private static SerializedSkin getSkin(GeyserSession session, String skinId, Skin skin, Cape cape, SkinGeometry geometry) {

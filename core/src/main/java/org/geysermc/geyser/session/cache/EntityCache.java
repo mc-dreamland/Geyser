@@ -41,6 +41,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import lombok.Getter;
 import org.cloudburstmc.protocol.bedrock.data.skin.SerializedSkin;
+import org.cloudburstmc.protocol.bedrock.packet.PlayerListPacket;
 import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.entity.type.FishingHookEntity;
 import org.geysermc.geyser.entity.type.Leashable;
@@ -72,6 +73,8 @@ public class EntityCache {
 
     private final Map<UUID, SerializedSkin> v860ConfirmedPlayerListEntries = new Object2ObjectOpenHashMap<>();
     private final Map<UUID, SerializedSkin> v860PlayerSkins = new Object2ObjectOpenHashMap<>();
+    // Player list entries that only exist to apply a skin. Only accessed on the session event loop.
+    private final Map<UUID, PlayerListPacket.Entry> temporaryPlayerListEntries = new Object2ObjectOpenHashMap<>();
 
     @Getter
     private final AtomicLong nextEntityId = new AtomicLong(114514L);
@@ -262,6 +265,21 @@ public class EntityCache {
         synchronized (playerEntities) {
             playerEntities.clear();
         }
+    }
+
+    public void trackTemporaryPlayerListEntry(PlayerListPacket.Entry entry) {
+        temporaryPlayerListEntries.put(entry.getUuid(), entry);
+    }
+
+    /**
+     * @return true if the entry was still the latest temporary entry for its UUID
+     */
+    public boolean finishTemporaryPlayerListEntry(PlayerListPacket.Entry entry) {
+        if (temporaryPlayerListEntries.get(entry.getUuid()) != entry) {
+            return false;
+        }
+        temporaryPlayerListEntries.remove(entry.getUuid());
+        return true;
     }
 
     public V860PlayerListAddAction prepareV860PlayerListAdd(UUID uuid, SerializedSkin skin) {
