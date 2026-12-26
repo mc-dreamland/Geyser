@@ -177,11 +177,6 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
             case INVENTORY_MISMATCH:
                 break;
             case ITEM_USE:
-                var fishingHook = session.getEntityCache().getFishingHook();
-                if (fishingHook != null && packet.getActionType() <= 1 && packet.getItemInHand() != null
-                        && session.getItemMappings().getMapping(packet.getItemInHand()).getJavaItem() == Items.FISHING_ROD) {
-                    fishingHook.markRetrievedByClient();
-                }
                 switch (packet.getActionType()) {
                     case 0 -> {
                         final Vector3i packetBlockPosition = packet.getBlockPosition();
