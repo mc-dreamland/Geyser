@@ -181,7 +181,6 @@ public class SkinManager {
         Color color = session.getWaypointCache().getWaypointColor(entity.getUuid()).orElse(Color.WHITE);
 
         boolean self = entity.getUuid().equals(session.getPlayerEntity().getUuid());
-        boolean modern = GameProtocol.is1_21_130orHigher(session.protocolVersion());
         if (self || !entity.isListed()) {
             PlayerListPacket.Entry updatedEntry = buildEntryManually(
                 session,
@@ -196,14 +195,10 @@ public class SkinManager {
 
             if (!self) {
                 sendUnlistedSkin(session, entity, updatedEntry);
-            } else if (modern) {
-                session.scheduleInEventLoop(() -> {
-                    if (!session.isClosed()) {
-                        PlayerListUtils.sendSkinUsingPlayerList(session, updatedEntry, entity, true);
-                    }
-                }, 100, TimeUnit.MILLISECONDS);
-            } else if (GameProtocol.isV860(session)) {
-                session.ensureInEventLoop(() -> PlayerListUtils.sendPlayerListAddAndConfirmSkinInEventLoop(session, updatedEntry));
+            } else if (GameProtocol.is1_21_130orHigher(session.protocolVersion())) {
+                // The local player isn't in the Java player-list cache, so UPDATE_LISTED won't confirm its skin.
+                session.scheduleInEventLoop(() -> PlayerListUtils.sendPlayerListAddAndConfirmSkinInEventLoop(session, updatedEntry),
+                    100, TimeUnit.MILLISECONDS);
             } else {
                 PlayerListUtils.sendPlayerListAddAndConfirmSkin(session, updatedEntry);
             }

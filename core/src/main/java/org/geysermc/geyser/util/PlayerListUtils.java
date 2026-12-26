@@ -50,17 +50,16 @@ public class PlayerListUtils {
         return entry;
     }
 
-    public static void sendSkinUsingPlayerList(GeyserSession session, PlayerListPacket.Entry entry, AvatarEntity entity, boolean persistent) {
+    public static void sendSkullSkin(GeyserSession session, PlayerListPacket.Entry entry) {
         PlayerListPacket add = new PlayerListPacket();
         add.setAction(PlayerListPacket.Action.ADD);
         add.getEntries().add(entry);
         session.sendUpstreamPacket(add);
-        if (!persistent) {
-            PlayerListPacket remove = new PlayerListPacket();
-            remove.setAction(PlayerListPacket.Action.REMOVE);
-            remove.getEntries().add(new PlayerListPacket.Entry(entity.getUuid()));
-            session.sendUpstreamPacket(remove);
-        }
+
+        PlayerListPacket remove = new PlayerListPacket();
+        remove.setAction(PlayerListPacket.Action.REMOVE);
+        remove.getEntries().add(new PlayerListPacket.Entry(entry.getUuid()));
+        session.sendUpstreamPacket(remove);
     }
 
     static final int MAX_PLAYER_LIST_PACKET_ENTRIES = 1000;

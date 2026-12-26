@@ -61,7 +61,7 @@ public class SkullSkinManager extends SkinManager {
         BiConsumer<Skin, Throwable> applySkin = (skin, throwable) -> {
             SerializedSkin serializedSkin = buildSkullEntryManually(session, skin.textureUrl(), skin.skinData());
             if (GameProtocol.is1_21_130orHigher(session.protocolVersion())) {
-                PlayerListUtils.sendSkinUsingPlayerList(session, PlayerListUtils.forSkullPlayerEntity(entity, serializedSkin), entity, false);
+                PlayerListUtils.sendSkullSkin(session, PlayerListUtils.forSkullPlayerEntity(entity, serializedSkin));
             } else {
                 PlayerSkinPacket packet = new PlayerSkinPacket();
                 packet.setUuid(entity.getUuid());
