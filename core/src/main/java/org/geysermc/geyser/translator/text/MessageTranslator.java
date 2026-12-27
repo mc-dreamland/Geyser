@@ -82,8 +82,8 @@ public class MessageTranslator {
     private static final Pattern LOCALIZATION_PATTERN = Pattern.compile("%(?:(\\d+)\\$)?s");
 
     static {
-        GSON_SERIALIZER = new LenientGsonComponentSerializer(DefaultComponentSerializer.get()
-                .toBuilder()
+        GSON_SERIALIZER = LenientGsonComponentSerializer.wrap(AdventureBuilder.copy(DefaultComponentSerializer.get(),
+                GsonComponentSerializer.class, GsonComponentSerializer.Builder.class)
                 // Use a custom legacy hover event deserializer since we don't use any of this data anyway, and
                 // fixes issues where legacy hover events throw deserialization errors
                 .legacyHoverEventSerializer(new DummyLegacyHoverEventSerializer())
@@ -111,7 +111,8 @@ public class MessageTranslator {
         formats.add(CharacterAndFormat.characterAndFormat('u', TextColor.color(154, 92, 198))); // Amethyst
         formats.add(CharacterAndFormat.characterAndFormat('v', TextColor.color(235, 114, 20))); // Resin
 
-        ComponentFlattener flattener = ComponentFlattener.basic().toBuilder()
+        ComponentFlattener flattener = AdventureBuilder.copy(ComponentFlattener.basic(),
+                ComponentFlattener.class, ComponentFlattener.Builder.class)
             .nestingLimit(30)
             .complexMapper(TranslatableComponent.class, (translatable, consumer) -> {
                 final String translated = translatable.key();
@@ -152,7 +153,8 @@ public class MessageTranslator {
             })
             .build();
 
-        BEDROCK_SERIALIZER = LegacyComponentSerializer.legacySection().toBuilder()
+        BEDROCK_SERIALIZER = AdventureBuilder.copy(LegacyComponentSerializer.legacySection(),
+                LegacyComponentSerializer.class, LegacyComponentSerializer.Builder.class)
                 .formats(formats)
                 .flattener(flattener)
                 .build();
@@ -541,11 +543,17 @@ public class MessageTranslator {
         return componentFromNbtTag(nbtTag, Style.empty());
     }
 
-    public static List<String> signTextFromNbtTag(GeyserSession session, List<?> nbtTag) {
-        var components = componentsFromNbtList(nbtTag, Style.empty());
-        List<String> messages = new ArrayList<>();
-        for (Component component : components) {
-            messages.add(convertMessageRaw(component, session.locale()));
+    public static List<String> signTextFromNbtTag(GeyserSession session, Object nbtTag) {
+        if (!(nbtTag instanceof List<?> lines) || lines.isEmpty()) {
+            return List.of();
+        }
+        List<String> messages = new ArrayList<>(lines.size());
+        for (Object line : lines) {
+            // Java wraps non-compound entries of heterogeneous NBT lists under the empty key.
+            if (line instanceof NbtMap wrapper && wrapper.size() == 1 && wrapper.containsKey("")) {
+                line = wrapper.get("");
+            }
+            messages.add(convertMessageRaw(componentFromNbtTag(line, Style.empty()), session.locale()));
         }
         return messages;
     }

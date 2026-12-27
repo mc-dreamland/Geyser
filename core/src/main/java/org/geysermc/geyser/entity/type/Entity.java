@@ -347,6 +347,16 @@ public class Entity implements GeyserEntity {
         return Vector3f.from(playerPosition.getX() + dx * scale, packetPosition.getY(), playerPosition.getZ() + dz * scale);
     }
 
+    public void stopRiding(Entity previousVehicle) {
+        setVehicle(null);
+        // Java only updates passenger rotation. Resume simulation at the mount, not the stale pre-ride position.
+        if (this instanceof ClientVehicle vehicle && vehicle.shouldSimulateMovement()) {
+            Vector3f origin = previousVehicle.getPosition();
+            setPosition(origin);
+            vehicle.getVehicleComponent().moveAbsolute(origin.toDouble());
+        }
+    }
+
     /**
      * Despawns the entity
      */
@@ -355,7 +365,7 @@ public class Entity implements GeyserEntity {
 
         for (Entity passenger : passengers) { // Make sure all passengers on the despawned entity are updated
             if (passenger == null) continue;
-            passenger.setVehicle(null);
+            passenger.stopRiding(this);
             passenger.setFlag(EntityFlag.RIDING, false);
             passenger.updateBedrockMetadata();
 
@@ -684,7 +694,6 @@ public class Entity implements GeyserEntity {
     protected void setNametag(@Nullable String nametag, boolean applyTeamStyling) {
         // ensure that the team format is used when nametag changes
         if (nametag != null) {
-            this.basedNameTag = nametag;
             nametag = nametag.replace("\\n", "\n");
 
             if (nametag.contains("@cet")) {

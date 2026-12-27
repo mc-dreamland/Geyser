@@ -33,6 +33,7 @@ import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.inventory.InventoryHolder;
 import org.geysermc.geyser.inventory.LecternContainer;
 import org.geysermc.geyser.inventory.updater.ContainerInventoryUpdater;
+import org.geysermc.geyser.item.type.WrittenBookItem;
 import org.geysermc.geyser.level.block.Blocks;
 import org.geysermc.geyser.level.block.property.Properties;
 import org.geysermc.geyser.level.block.type.LecternBlock;
@@ -115,16 +116,11 @@ public class LecternInventoryTranslator extends AbstractBlockInventoryTranslator
     public void updateProperty(GeyserSession session, LecternContainer container, int key, int value) {
         if (key == 0) { // Lectern page update
             container.setCurrentBedrockPage(value / 2);
-            NbtMap blockEntityTag = container.getBlockEntityTag();
-            if (blockEntityTag == null) {
-                // The page property can arrive before the book contents. updateBook will include the saved page
-                // when it creates the complete lectern tag.
-                return;
+            // Null means we didn't get a book to work with yet
+            if (container.getBlockEntityTag() != null) {
+                container.setBlockEntityTag(container.getBlockEntityTag().toBuilder().putInt("page", container.getCurrentBedrockPage()).build());
+                BlockEntityUtils.updateBlockEntity(session, container.getBlockEntityTag(), container.getHolderPosition());
             }
-
-            blockEntityTag = blockEntityTag.toBuilder().putInt("page", container.getCurrentBedrockPage()).build();
-            container.setBlockEntityTag(blockEntityTag);
-            BlockEntityUtils.updateBlockEntity(session, blockEntityTag, container.getHolderPosition());
         }
     }
 
@@ -189,7 +185,8 @@ public class LecternInventoryTranslator extends AbstractBlockInventoryTranslator
                     }
                 }
 
-                currentPage = (int) MathUtils.clamp(container.getCurrentBedrockPage(), 0, pages - 1);
+                pages = Math.min(pages, WrittenBookItem.MAXIMUM_BEDROCK_PAGE_COUNT);
+                currentPage = Math.max(0, Math.min(container.getCurrentBedrockPage(), pages - 1));
                 ItemData itemData = book.getItemData(session);
                 blockEntityTag = LecternBlock.createLecternTag(position, BedrockItemBuilder.createItemNbt(itemData).build(), currentPage, pages);
             } else {

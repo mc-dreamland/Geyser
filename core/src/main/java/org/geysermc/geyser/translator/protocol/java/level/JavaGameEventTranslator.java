@@ -124,9 +124,10 @@ public class JavaGameEventTranslator extends PacketTranslator<ClientboundGameEve
                 session.sendUpstreamPacket(eventPacket);
                 break;
             case IMMEDIATE_RESPAWN:
+                boolean immediateRespawn = packet.getValue() == RespawnScreenValue.IMMEDIATE_RESPAWN;
+                session.getRespawnState().setImmediateRespawn(immediateRespawn);
                 GameRulesChangedPacket gamerulePacket = new GameRulesChangedPacket();
-                gamerulePacket.getGameRules().add(new GameRuleData<>("doimmediaterespawn",
-                        packet.getValue() == RespawnScreenValue.IMMEDIATE_RESPAWN));
+                gamerulePacket.getGameRules().add(new GameRuleData<>("doimmediaterespawn", immediateRespawn));
                 session.sendUpstreamPacket(gamerulePacket);
                 break;
             case NO_RESPAWN_BLOCK_AVAILABLE:

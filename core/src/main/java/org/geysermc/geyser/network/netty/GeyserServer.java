@@ -264,7 +264,7 @@ public final class GeyserServer {
         boolean rakSendCookie = Boolean.parseBoolean(System.getProperty("Geyser.RakSendCookie", "true"));
         this.geyser.getLogger().debug("Setting RakNet send cookie to " + rakSendCookie);
 
-        return new ServerBootstrap()
+        ServerBootstrap bootstrap = new ServerBootstrap()
                 .channelFactory(RakChannelFactory.server(TRANSPORT.datagramChannelClass()))
                 .group(group.next())
                 .option(RakChannelOption.RAK_HANDLE_PING, true)
@@ -273,6 +273,12 @@ public final class GeyserServer {
                 .option(RakChannelOption.RAK_GLOBAL_PACKET_LIMIT, rakGlobalPacketLimit)
                 .option(RakChannelOption.RAK_SEND_COOKIE, rakSendCookie)
                 .childHandler(serverInitializer);
+        if (!rakSendCookie) {
+            // Without cookies the child cannot recover the negotiated version.
+            bootstrap.childOption(RakChannelOption.RAK_PROTOCOL_VERSION,
+                GameProtocol.getBedrockCodec(GameProtocol.DEFAULT_BEDROCK_PROTOCOL).getRaknetProtocolVersion());
+        }
+        return bootstrap;
     }
 
     public boolean onConnectionRequest(InetSocketAddress inetSocketAddress) {

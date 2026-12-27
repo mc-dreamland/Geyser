@@ -52,7 +52,8 @@ public class DisplayBaseEntity extends Entity {
 
         if (this.vehicle == null) {
             this.setRiderSeatPosition(this.baseTranslation);
-            this.moveRelativeRaw(this.baseTranslation.getX(), this.baseTranslation.getY(), this.baseTranslation.getZ(), yaw, pitch, headYaw, false);
+            // The translation is an offset from the entity position, not a movement
+            this.moveAbsoluteRaw(position, yaw, pitch, headYaw, onGround, false);
         } else {
             EntityUtils.updateMountOffset(this, this.vehicle, true, true, 0, 1);
             this.updateBedrockMetadata();

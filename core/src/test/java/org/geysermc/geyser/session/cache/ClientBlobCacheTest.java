@@ -30,6 +30,7 @@ import org.cloudburstmc.protocol.bedrock.packet.LevelChunkPacket;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.GeyserLogger;
 import org.geysermc.geyser.session.GeyserSession;
+import org.geysermc.geyser.session.UpstreamSession;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
@@ -100,6 +101,7 @@ class ClientBlobCacheTest {
         GeyserSession session = mock(GeyserSession.class);
         GeyserImpl geyser = mock(GeyserImpl.class);
         when(session.getGeyser()).thenReturn(geyser);
+        when(session.getUpstream()).thenReturn(mock(UpstreamSession.class));
         when(session.bedrockUsername()).thenReturn(username);
         when(geyser.getLogger()).thenReturn(mock(GeyserLogger.class));
         return session;

@@ -208,7 +208,14 @@ public class CustomBlockRegistryPopulator {
         BLOCK_STATE_OVERRIDES_QUEUE = null;
 
         MappingsConfigReader mappingsConfigReader = new MappingsConfigReader();
+        Set<String> identifiers = new ObjectOpenHashSet<>();
+        for (CustomBlockData registered : CUSTOM_BLOCKS) {
+            identifiers.add(registered.identifier());
+        }
         mappingsConfigReader.loadBlockMappingsFromJson((key, block) -> {
+            if (!identifiers.add(block.data().identifier())) {
+                throw new IllegalArgumentException("Another custom block was already registered under the identifier: " + block.data().identifier());
+            }
             CUSTOM_BLOCKS.add(block.data());
             if (block.overrideItem() && !block.replaceSkull()) {
                 CUSTOM_BLOCK_ITEM_OVERRIDES.put(block.javaIdentifier(), block.data());

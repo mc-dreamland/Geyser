@@ -25,7 +25,6 @@
 
 package org.geysermc.geyser.session.cache;
 
-import lombok.AllArgsConstructor;
 import net.kyori.adventure.text.Component;
 import org.cloudburstmc.math.vector.Vector2f;
 import org.cloudburstmc.math.vector.Vector3f;
@@ -34,10 +33,10 @@ import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
 import org.cloudburstmc.protocol.bedrock.packet.AddEntityPacket;
 import org.cloudburstmc.protocol.bedrock.packet.BossEventPacket;
 import org.cloudburstmc.protocol.bedrock.packet.RemoveEntityPacket;
+import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.text.MessageTranslator;
 
-@AllArgsConstructor
 public class BossBar {
     private final GeyserSession session;
 
@@ -47,19 +46,30 @@ public class BossBar {
     private int color;
     private final int overlay;
     private final int darkenSky;
+    private boolean visible;
 
-    public void addBossBar() {
-        addBossEntity();
-        updateBossBar();
+    public BossBar(GeyserSession session, long entityId, Component title, float health, int color, int overlay, int darkenSky) {
+        this.session = session;
+        this.entityId = entityId;
+        this.title = title;
+        this.health = health;
+        this.color = color;
+        this.overlay = overlay;
+        this.darkenSky = darkenSky;
     }
 
-    //TODO: There is a player unique entity ID - if this didn't exist before, we may be able to get rid of our hack
-
-    public void updateBossBar() {
+    void show(boolean refresh) {
+        if (visible && !refresh) {
+            return;
+        }
+        if (!visible) {
+            addBossEntity();
+        }
+        visible = true;
         BossEventPacket bossEventPacket = new BossEventPacket();
         bossEventPacket.setBossUniqueEntityId(entityId);
         bossEventPacket.setAction(BossEventPacket.Action.CREATE);
-        bossEventPacket.setTitle(MessageTranslator.convertMessage(title, session.locale()));
+        bossEventPacket.setTitle(bossbarTitle(title));
         bossEventPacket.setHealthPercentage(health);
         bossEventPacket.setColor(color);
         bossEventPacket.setOverlay(overlay);
@@ -70,16 +80,31 @@ public class BossBar {
 
     public void updateTitle(Component title) {
         this.title = title;
+        if (!visible) {
+            return;
+        }
         BossEventPacket bossEventPacket = new BossEventPacket();
         bossEventPacket.setBossUniqueEntityId(entityId);
         bossEventPacket.setAction(BossEventPacket.Action.UPDATE_NAME);
-        bossEventPacket.setTitle(MessageTranslator.convertMessage(title, session.locale()));
+        bossEventPacket.setTitle(bossbarTitle(title));
 
         session.sendUpstreamPacket(bossEventPacket);
     }
 
+    private String bossbarTitle(Component title) {
+        String message = MessageTranslator.convertMessage(title, session.locale()).replace("%", "%%%%");
+        if (message.length() > 256) {
+            GeyserImpl.getInstance().getLogger().debug(session, "Bossbar with a length higher than 256! Limiting length.");
+            message = message.substring(0, 253) + "...";
+        }
+        return message;
+    }
+
     public void updateHealth(float health) {
         this.health = health;
+        if (!visible) {
+            return;
+        }
         BossEventPacket bossEventPacket = new BossEventPacket();
         bossEventPacket.setBossUniqueEntityId(entityId);
         bossEventPacket.setAction(BossEventPacket.Action.UPDATE_PERCENTAGE);
@@ -90,6 +115,9 @@ public class BossBar {
 
     public void updateColor(int color) {
         this.color = color;
+        if (!visible) {
+            return;
+        }
         BossEventPacket bossEventPacket = new BossEventPacket();
         bossEventPacket.setBossUniqueEntityId(entityId);
         bossEventPacket.setAction(BossEventPacket.Action.UPDATE_STYLE);
@@ -99,6 +127,10 @@ public class BossBar {
     }
 
     public void removeBossBar() {
+        if (!visible) {
+            return;
+        }
+        visible = false;
         BossEventPacket bossEventPacket = new BossEventPacket();
         bossEventPacket.setBossUniqueEntityId(entityId);
         bossEventPacket.setAction(BossEventPacket.Action.REMOVE);

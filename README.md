@@ -23,6 +23,8 @@ Special thanks to the DragonProxy project for being a trailblazer in protocol tr
 
 此分支基于上游 Geyser 2.9.6-b1133（7ccf9d3a），使用网易客户端对应的协议库和映射。
 
+The same `Geyser-Velocity.jar` supports Velocity 3.5.0-SNAPSHOT on Java 21 and Velocity 4.3.x on Java 25. Place it in the proxy's `plugins` folder.
+
 ## Setting Up
 Take a look [here](https://geysermc.org/wiki/geyser/setup/) for how to set up Geyser.
 

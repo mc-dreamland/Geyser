@@ -49,6 +49,7 @@ import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.scoreboard.
 import org.junit.jupiter.api.Test;
 
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -62,6 +63,18 @@ import static org.geysermc.geyser.scoreboard.network.util.GeyserMockContextScore
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 public class NameVisibilityScoreboardTest {
+    @Test
+    void playerNameReturnsAfterPassengerLeaves() {
+        mockContextScoreboard(context -> {
+            var player = spawnPlayerSilently(context, "player1", 2);
+            var passenger = spawnPlayerSilently(context, "player2", 3);
+            player.setPassengers(List.of(passenger));
+            assertEquals("", player.getNametag());
+            player.setPassengers(List.of());
+            assertEquals("player1", player.getNametag());
+        });
+    }
+
     @Test
     void playerVisibilityNever() {
         mockContextScoreboard(context -> {

@@ -38,11 +38,31 @@ import org.geysermc.geyser.session.cache.EntityCache;
 import java.awt.*;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 public class PlayerListUtils {
     private static final boolean HIDE_PLAYER_LIST_PS = Boolean.getBoolean("Geyser.NoPlayerListPS");
 
     static final int MAX_PLAYER_LIST_PACKET_ENTRIES = 1000;
+    private static final int TEMPORARY_ENTRY_LIFETIME_MS = Math.max(0, Integer.getInteger("Geyser.TemporarySkinEntryLifetimeMs", 400));
+
+    /**
+     * Removes an entry that was only added to apply a skin, unless it was replaced by a newer one
+     * or the player became listed in the meantime. Must be called on the session event loop.
+     */
+    public static void scheduleTemporaryEntryRemoval(GeyserSession session, PlayerListPacket.Entry entry) {
+        EntityCache entityCache = session.getEntityCache();
+        entityCache.trackTemporaryPlayerListEntry(entry);
+        session.scheduleInEventLoop(() -> {
+            if (!entityCache.finishTemporaryPlayerListEntry(entry)) {
+                return;
+            }
+            AvatarEntity player = entityCache.getPlayerEntity(entry.getUuid());
+            if (player == null || !player.isListed()) {
+                batchSendPlayerList(session, List.of(new PlayerListPacket.Entry(entry.getUuid())), PlayerListPacket.Action.REMOVE);
+            }
+        }, TEMPORARY_ENTRY_LIFETIME_MS, TimeUnit.MILLISECONDS);
+    }
 
     /**
      * Sends a player list packet to the client with the given entries.
@@ -53,6 +73,9 @@ public class PlayerListUtils {
      * @param action  the action to perform with the player list
      */
     public static void batchSendPlayerList(GeyserSession session, List<PlayerListPacket.Entry> entries, PlayerListPacket.Action action) {
+        if (session.isClosed() || session.getUpstream().isClosed()) {
+            return;
+        }
         if (entries.size() > MAX_PLAYER_LIST_PACKET_ENTRIES) {
             int batches = entries.size() / MAX_PLAYER_LIST_PACKET_ENTRIES + (entries.size() % MAX_PLAYER_LIST_PACKET_ENTRIES > 0 ? 1 : 0);
             for (int i = 0; i < batches; i++) {
@@ -90,6 +113,9 @@ public class PlayerListUtils {
      * Sends the handshake immediately. The caller must already be executing on the session event loop.
      */
     public static void sendPlayerListAddAndConfirmSkinInEventLoop(GeyserSession session, PlayerListPacket.Entry entry) {
+        if (session.isClosed() || session.getUpstream().isClosed()) {
+            return;
+        }
         if (GameProtocol.isV860(session)) {
             EntityCache entityCache = session.getEntityCache();
             EntityCache.V860PlayerListAddAction action = entityCache.prepareV860PlayerListAdd(entry.getUuid(), entry.getSkin());

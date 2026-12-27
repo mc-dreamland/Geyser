@@ -191,6 +191,10 @@ public final class WorldCache {
         ChunkUtils.updateBlock(session, blockState, position);
     }
 
+    public boolean hasUnverifiedPrediction(Vector3i position) {
+        return unverifiedPredictions.containsKey(position);
+    }
+
     public void removePrediction(Vector3i position) {
         this.unverifiedPredictions.removeInt(position);
     }

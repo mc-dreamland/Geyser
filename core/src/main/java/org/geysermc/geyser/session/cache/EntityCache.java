@@ -25,6 +25,8 @@
 
 package org.geysermc.geyser.session.cache;
 
+import it.unimi.dsi.fastutil.ints.Int2IntMap;
+import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import it.unimi.dsi.fastutil.ints.Int2LongMap;
 import it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
@@ -39,7 +41,9 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import lombok.Getter;
 import org.cloudburstmc.protocol.bedrock.data.skin.SerializedSkin;
+import org.cloudburstmc.protocol.bedrock.packet.PlayerListPacket;
 import org.geysermc.geyser.entity.type.Entity;
+import org.geysermc.geyser.entity.type.Leashable;
 import org.geysermc.geyser.entity.type.Tickable;
 import org.geysermc.geyser.entity.type.player.PlayerEntity;
 import org.geysermc.geyser.session.GeyserSession;
@@ -58,10 +62,18 @@ public class EntityCache {
      */
     private final List<Tickable> tickableEntities = new ObjectArrayList<>();
     private final Int2LongMap entityIdTranslations = new Int2LongOpenHashMap();
+    // Java entity ID -> Java holder ID, only while the holder hasn't spawned.
+    private final Int2IntMap delayedLeashHolders = new Int2IntOpenHashMap();
     private final Map<UUID, PlayerEntity> playerEntities = new Object2ObjectOpenHashMap<>();
     private final Map<UUID, BossBar> bossBars = new Object2ObjectOpenHashMap<>();
+    private int bossBarGeneration;
+    private boolean delayingBossBars;
+    private static final int SWITCH_DELAY_MS = Math.max(0, Integer.getInteger("Geyser.BossBarSwitchDelayMs", 800));
+
     private final Map<UUID, SerializedSkin> v860ConfirmedPlayerListEntries = new Object2ObjectOpenHashMap<>();
     private final Map<UUID, SerializedSkin> v860PlayerSkins = new Object2ObjectOpenHashMap<>();
+    // Player list entries that only exist to apply a skin. Only accessed on the session event loop.
+    private final Map<UUID, PlayerListPacket.Entry> temporaryPlayerListEntries = new Object2ObjectOpenHashMap<>();
 
     @Getter
     private final AtomicLong nextEntityId = new AtomicLong(114514L);
@@ -82,6 +94,32 @@ public class EntityCache {
             if (entity instanceof Tickable) {
                 // Start ticking it
                 tickableEntities.add((Tickable) entity);
+            }
+            attachDelayedLeashes(entity);
+        }
+    }
+
+    public void setDelayedLeashHolder(Entity leashed, int holderId) {
+        if (holderId == 0) {
+            delayedLeashHolders.remove(leashed.getEntityId());
+        } else {
+            delayedLeashHolders.put(leashed.getEntityId(), holderId);
+        }
+    }
+
+    private void attachDelayedLeashes(Entity holder) {
+        if (delayedLeashHolders.isEmpty()) {
+            return;
+        }
+        var iterator = delayedLeashHolders.int2IntEntrySet().iterator();
+        while (iterator.hasNext()) {
+            var entry = iterator.next();
+            if (entry.getIntValue() == holder.getEntityId()) {
+                int leashedId = entry.getIntKey();
+                iterator.remove();
+                if (getEntityByJavaId(leashedId) instanceof Leashable leashable) {
+                    leashable.setLeashHolder(holder);
+                }
             }
         }
     }
@@ -112,6 +150,7 @@ public class EntityCache {
             entity.despawnEntity();
         }
         entities.remove(entityIdTranslations.remove(entity.getEntityId()));
+        delayedLeashHolders.remove(entity.getEntityId());
 
         // don't track the entity anymore, now that it's removed
         session.getWorldCache().getScoreboard().entityRemoved(entity);
@@ -207,6 +246,21 @@ public class EntityCache {
         }
     }
 
+    public void trackTemporaryPlayerListEntry(PlayerListPacket.Entry entry) {
+        temporaryPlayerListEntries.put(entry.getUuid(), entry);
+    }
+
+    /**
+     * @return true if the entry was still the latest temporary entry for its UUID
+     */
+    public boolean finishTemporaryPlayerListEntry(PlayerListPacket.Entry entry) {
+        if (temporaryPlayerListEntries.get(entry.getUuid()) != entry) {
+            return false;
+        }
+        temporaryPlayerListEntries.remove(entry.getUuid());
+        return true;
+    }
+
     public V860PlayerListAddAction prepareV860PlayerListAdd(UUID uuid, SerializedSkin skin) {
         synchronized (v860ConfirmedPlayerListEntries) {
             SerializedSkin previousSkin = v860ConfirmedPlayerListEntries.get(uuid);
@@ -268,8 +322,13 @@ public class EntityCache {
     }
 
     public void addBossBar(UUID uuid, BossBar bossBar) {
-        bossBars.put(uuid, bossBar);
-        bossBar.addBossBar();
+        BossBar previous = bossBars.put(uuid, bossBar);
+        if (previous != null) {
+            previous.removeBossBar();
+        }
+        if (canShowBossBars()) {
+            bossBar.show(false);
+        }
     }
 
     public BossBar getBossBar(UUID uuid) {
@@ -283,8 +342,45 @@ public class EntityCache {
         }
     }
 
+    private boolean canShowBossBars() {
+        return !delayingBossBars && session.isSpawned() && session.getUpstream().isInitialized();
+    }
+
+    public void beginBossBarDimensionChange() {
+        // The client drops actors on a dimension switch, but Java may retain their bars.
+        bossBars.values().forEach(BossBar::removeBossBar);
+        delayingBossBars = session.getUpstream().isInitialized() && SWITCH_DELAY_MS > 0;
+        bossBarGeneration++;
+    }
+
+    public void showPendingBossBars() {
+        if (!delayingBossBars) {
+            showBossBars(false);
+            return;
+        }
+
+        // Start at Java spawn, even if ADD arrives later. A same-position teleport can
+        // clear the teleport cache without a Bedrock acknowledgement.
+        int generation = bossBarGeneration;
+        session.scheduleInEventLoop(() -> {
+            if (generation != bossBarGeneration) {
+                return;
+            }
+            delayingBossBars = false;
+            showBossBars(false);
+        }, SWITCH_DELAY_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
+    }
+
     public void updateBossBars() {
-        bossBars.values().forEach(BossBar::updateBossBar);
+        showBossBars(true);
+    }
+
+    private void showBossBars(boolean refresh) {
+        if (!bossBars.isEmpty() && canShowBossBars()) {
+            for (BossBar bar : bossBars.values()) {
+                bar.show(refresh);
+            }
+        }
     }
 
     public List<Tickable> getTickableEntities() {
@@ -292,6 +388,8 @@ public class EntityCache {
     }
 
     public void removeAllBossBars() {
+        bossBarGeneration++;
+        delayingBossBars = false;
         bossBars.values().forEach(BossBar::removeBossBar);
         bossBars.clear();
     }

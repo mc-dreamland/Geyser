@@ -44,6 +44,7 @@ import org.cloudburstmc.protocol.bedrock.data.inventory.descriptor.ItemTagDescri
 import org.cloudburstmc.protocol.bedrock.packet.CraftingDataPacket;
 import org.cloudburstmc.protocol.bedrock.packet.UnlockedRecipesPacket;
 import org.geysermc.geyser.inventory.recipe.GeyserRecipe;
+import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.inventory.recipe.GeyserShapedRecipe;
 import org.geysermc.geyser.inventory.recipe.GeyserShapelessRecipe;
 import org.geysermc.geyser.inventory.recipe.GeyserSmithingRecipe;
@@ -152,7 +153,7 @@ public class JavaRecipeBookAddTranslator extends PacketTranslator<ClientboundRec
                     javaToBedrockRecipeIds.put(contents.id(), List.copyOf(bedrockRecipeIds));
                 }
                 case SMITHING -> {
-                    if (display.result() instanceof SmithingTrimDemoSlotDisplay) {
+                    if (javaToBedrockRecipeIds.containsKey(contents.id()) || display.result() instanceof SmithingTrimDemoSlotDisplay) {
                         // Skip these - Bedrock already knows about them from the TrimDataPacket
                         continue;
                     }
@@ -185,6 +186,7 @@ public class JavaRecipeBookAddTranslator extends PacketTranslator<ClientboundRec
                         }
                     }
                     session.getSmithingRecipes().add(new GeyserSmithingRecipe(smithingRecipe, List.copyOf(bedrockRecipeData)));
+                    javaToBedrockRecipeIds.put(contents.id(), List.of());
                 }
             }
         }
@@ -195,6 +197,9 @@ public class JavaRecipeBookAddTranslator extends PacketTranslator<ClientboundRec
             // accidentally get refactored out during Java 1.21.3. :)
             session.sendUpstreamPacket(craftingDataPacket);
             session.sendUpstreamPacket(recipesPacket);
+        } else if (!craftingDataPacket.getCraftingData().isEmpty()) {
+            // Smithing recipes have no corresponding Bedrock unlock.
+            session.sendUpstreamPacket(craftingDataPacket);
         }
         session.getLastRecipeNetId().set(netId);
 
@@ -301,6 +306,10 @@ public class JavaRecipeBookAddTranslator extends PacketTranslator<ClientboundRec
         if (slotDisplay instanceof ItemStackSlotDisplay itemStackSlot) {
             ItemStack stack = itemStackSlot.itemStack();
             return Pair.of(Registries.JAVA_ITEMS.get(stack.getId()), ItemTranslator.translateToBedrock(session, stack));
+        }
+        if (slotDisplay instanceof CompositeSlotDisplay || slotDisplay instanceof TagSlotDisplay) {
+            GeyserItemStack output = GeyserItemStack.from(session, slotDisplay);
+            return output.isEmpty() ? null : Pair.of(output.asItem(), output.getItemData(session));
         }
         session.getGeyser().getLogger().warning("Unimplemented slot display type for output: " + slotDisplay);
         return null;

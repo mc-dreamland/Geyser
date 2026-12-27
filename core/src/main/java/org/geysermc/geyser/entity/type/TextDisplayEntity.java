@@ -51,6 +51,7 @@ public class TextDisplayEntity extends DisplayBaseEntity {
      * to match Java Edition's multi-line text centering behavior.
      */
     private static final float LINE_HEIGHT_OFFSET = 0.1414f;
+    private static final float TEXT_LINE_OFFSET = 0.12f;
 
     /**
      * On Java Edition, armor stands can have a custom name shown additionally to
@@ -113,10 +114,7 @@ public class TextDisplayEntity extends DisplayBaseEntity {
 
     @Override
     public void moveRelativeRaw(double relX, double relY, double relZ, float yaw, float pitch, float headYaw, boolean isOnGround) {
-        if (secondEntity != null) {
-            secondEntity.moveRelativeRaw(relX, relY, relZ, yaw, pitch, headYaw, isOnGround);
-        }
-        super.moveRelativeRaw(relX, relY, relZ, yaw, pitch, headYaw, isOnGround);
+        moveAbsoluteRaw(position.add(relX, relY, relZ), yaw, pitch, headYaw, isOnGround, false);
     }
 
     @Override
@@ -134,7 +132,7 @@ public class TextDisplayEntity extends DisplayBaseEntity {
 
         // If the line count changed, update the position to account for the new offset
         if (this.lineCount != oldLineCount) {
-            setOffset(calculateLineOffset());
+            setOffset(definition.offset() + calculateLineOffset());
             moveAbsoluteRaw(position, yaw, pitch, headYaw, onGround, false);
         }
     }
@@ -190,9 +188,6 @@ public class TextDisplayEntity extends DisplayBaseEntity {
      * @return the Y offset to apply based on the number of lines
      */
     public float calculateLineOffset() {
-        if (lineCount == 0) {
-            return 0;
-        }
-        return -0.6f + LINE_HEIGHT_OFFSET * lineCount;
+        return TEXT_LINE_OFFSET * lineCount;
     }
 }

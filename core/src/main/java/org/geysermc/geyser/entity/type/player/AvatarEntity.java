@@ -346,6 +346,11 @@ public abstract class AvatarEntity extends LivingEntity {
         }
     }
 
+    @org.jetbrains.annotations.ApiStatus.Internal
+    public void clearCachedScoreUnsafe() {
+        cachedScore = "";
+    }
+
     public void setBelowNameText(String text) {
         if (text == null) {
             text = "";

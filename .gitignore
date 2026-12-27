@@ -15,6 +15,8 @@ local.properties
 .loadpath
 .recommenders
 .classpath
+.codex_tmp/
+0-docs/
 
 # External tool builders
 .externalToolBuilders/

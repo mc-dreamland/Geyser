@@ -98,7 +98,7 @@ public class JavaSetPassengersTranslator extends PacketTranslator<ClientboundSet
                 linkPacket.setEntityLink(new EntityLinkData(entity.geyserId(), passenger.geyserId(), EntityLinkData.Type.REMOVE, false, false, 0f));
                 session.sendUpstreamPacket(linkPacket);
 
-                passenger.setVehicle(null);
+                passenger.stopRiding(entity);
                 EntityUtils.updateRiderRotationLock(passenger, entity, false);
                 EntityUtils.updateMountOffset(passenger, entity, false, false, i, packet.getPassengerIds().length);
                 // Force an update to the passenger metadata
@@ -132,8 +132,9 @@ public class JavaSetPassengersTranslator extends PacketTranslator<ClientboundSet
         switch (entity.getDefinition().entityType()) {
             case HORSE, SKELETON_HORSE, DONKEY, MULE, RAVAGER -> {
                 entity.getDirtyMetadata().put(EntityDataTypes.SEAT_ROTATION_OFFSET_DEGREES, 181.0f);
-                entity.updateBedrockMetadata();
             }
         }
+        // Passenger changes can hide or restore the vehicle's nametag.
+        entity.updateBedrockMetadata();
     }
 }

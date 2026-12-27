@@ -28,8 +28,6 @@ package org.geysermc.geyser.translator.protocol.java.entity.player;
 import org.cloudburstmc.math.vector.Vector3d;
 import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.protocol.bedrock.packet.ChunkRadiusUpdatedPacket;
-import org.cloudburstmc.protocol.bedrock.packet.MovePlayerPacket;
-import org.cloudburstmc.protocol.bedrock.packet.RespawnPacket;
 import org.cloudburstmc.protocol.bedrock.packet.SetEntityMotionPacket;
 import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
 import org.geysermc.geyser.session.GeyserSession;
@@ -53,6 +51,8 @@ public class JavaPlayerPositionTranslator extends PacketTranslator<ClientboundPl
         }
 
         final SessionPlayerEntity entity = session.getPlayerEntity();
+        var pendingBed = entity.getPendingBedInteraction();
+        entity.setPendingBedInteraction(null);
         if (entity.getVehicle() != null) {
             // Vanilla ignores player teleports while mounted, but still acknowledges them.
             acceptTeleport(session, entity.getPosition().toDouble(),
@@ -79,25 +79,7 @@ public class JavaPlayerPositionTranslator extends PacketTranslator<ClientboundPl
             entity.setPitch(packet.getXRot());
             entity.setHeadYaw(packet.getYRot());
 
-            RespawnPacket respawnPacket = new RespawnPacket();
-            respawnPacket.setRuntimeEntityId(0); // Bedrock server behavior
-            respawnPacket.setPosition(entity.getBedrockPosition());
-            respawnPacket.setState(RespawnPacket.State.SERVER_READY);
-            session.sendUpstreamPacket(respawnPacket);
-
-            entity.updateBedrockMetadata();
-
-            MovePlayerPacket movePlayerPacket = new MovePlayerPacket();
-            movePlayerPacket.setRuntimeEntityId(entity.getGeyserId());
-            movePlayerPacket.setPosition(entity.getBedrockPosition());
-            movePlayerPacket.setRotation(entity.getBedrockRotation());
-            movePlayerPacket.setMode(MovePlayerPacket.Mode.RESPAWN);
-            session.sendUpstreamPacket(movePlayerPacket);
-
-            // Fixes incorrect rotation upon login
-            // Yes, even that's not respected by Bedrock. Try it out in singleplayer!
-            // Log out and back in - and you're looking elsewhere :)
-            entity.updateOwnRotation(entity.getYaw(), entity.getPitch(), entity.getHeadYaw());
+            session.getRespawnState().sendSpawnPosition(session);
             session.setSpawned(true);
 
             // Make sure the player moves away from (0, 32767, 0) before accepting movement packets
@@ -114,6 +96,7 @@ public class JavaPlayerPositionTranslator extends PacketTranslator<ClientboundPl
             }
 
             ChunkUtils.updateChunkPosition(session, entityPosition.toInt());
+            session.getEntityCache().showPendingBossBars();
 
             if (session.getGeyser().config().debugMode()) {
                 session.getGeyser().getLogger().debug("Spawned player at " + packet.getPosition());
@@ -136,6 +119,11 @@ public class JavaPlayerPositionTranslator extends PacketTranslator<ClientboundPl
 
         if (packet.getRelatives().contains(PositionElement.ROTATE_DELTA)) {
             deltaMovement = MathUtils.xYRot(deltaMovement, (float) Math.toRadians(lastPlayerPitch - newPitch), (float) Math.toRadians(lastPlayerYaw - newYaw));
+        }
+
+        // Already acknowledged to Java above. Sending this to Bedrock would wake the player.
+        if (pendingBed != null && pendingBed.expectedTeleportPosition().equals(position) && deltaMovement.lengthSquared() == 0) {
+            return;
         }
 
         TeleportCache.TeleportType type = (deltaMovement.distanceSquared(Vector3f.ZERO) > 1.0E-8F) ?

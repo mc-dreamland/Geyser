@@ -90,7 +90,7 @@ public class DimensionUtils {
             session.sendUpstreamPacket(mobEffectPacket);
         }
         // Effects are re-sent from server
-        entityEffects.clear();
+        session.getEffectCache().resetEffects();
 
         // Always reset weather, as it sometimes suddenly starts raining. See https://github.com/GeyserMC/Geyser/issues/3679
         session.updateRain(0);
@@ -136,6 +136,7 @@ public class DimensionUtils {
             // Will be re-adjusted on spawn
         }
 
+        session.getEntityCache().beginBossBarDimensionChange();
         Vector3f pos = Vector3f.from(0, Short.MAX_VALUE, 0);
 
         if (!session.isQuickSwitchDimension()) {

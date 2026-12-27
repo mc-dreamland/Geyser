@@ -34,6 +34,7 @@ import org.cloudburstmc.protocol.bedrock.data.InputMode;
 import org.cloudburstmc.protocol.bedrock.data.PlayerAuthInputData;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
 import org.cloudburstmc.protocol.bedrock.packet.PlayerAuthInputPacket;
+import org.geysermc.geyser.api.event.bedrock.ClientInputModeChangeEvent;
 import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.level.ServerboundPlayerInputPacket;
@@ -59,11 +60,28 @@ public final class InputCache {
         this.session = session;
     }
 
+    public org.geysermc.api.util.InputMode apiInputMode() {
+        if (inputMode == null) {
+            return org.geysermc.api.util.InputMode.UNKNOWN;
+        }
+        return switch (inputMode) {
+            case MOUSE -> org.geysermc.api.util.InputMode.KEYBOARD_MOUSE;
+            case TOUCH -> org.geysermc.api.util.InputMode.TOUCH;
+            case GAMEPAD -> org.geysermc.api.util.InputMode.CONTROLLER;
+            default -> org.geysermc.api.util.InputMode.UNKNOWN;
+        };
+    }
+
     public void processInputs(SessionPlayerEntity entity, PlayerAuthInputPacket packet) {
         // Input is sent to the server before packet positions, as of 1.21.2
         Set<PlayerAuthInputData> bedrockInput = packet.getInputData();
         var oldInputPacket = this.inputPacket;
+        boolean initialized = this.inputMode != null;
+        var previousInputMode = apiInputMode();
         this.inputMode = packet.getInputMode();
+        if (initialized && previousInputMode != apiInputMode()) {
+            session.getGeyser().eventBus().fire(new ClientInputModeChangeEvent(session, previousInputMode, apiInputMode()));
+        }
 
         /*
         Brief introduction to how Bedrock sends movement inputs! It's mainly based on the following:

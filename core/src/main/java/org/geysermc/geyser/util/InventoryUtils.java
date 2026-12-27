@@ -53,6 +53,7 @@ import org.geysermc.geyser.session.cache.registry.JavaRegistries;
 import org.geysermc.geyser.session.cache.tags.Tag;
 import org.geysermc.geyser.text.ChatColor;
 import org.geysermc.geyser.text.GeyserLocale;
+import org.geysermc.geyser.translator.protocol.java.JavaFinishConfigurationTranslator;
 import org.geysermc.geyser.translator.protocol.java.inventory.JavaMerchantOffersTranslator;
 import org.geysermc.mcprotocollib.protocol.data.game.item.ItemStack;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponents;
@@ -76,10 +77,10 @@ import java.util.function.IntFunction;
 
 public class InventoryUtils {
     /**
-     * Stores the last used recipe network ID. Since 1.16.200 (and for server-authoritative inventories),
+     * IDs up to this one belong to cartography recipes. For server-authoritative inventories,
      * each recipe needs a unique network ID (or else in .200 the client crashes).
      */
-    public static int LAST_RECIPE_NET_ID;
+    public static final int LAST_RECIPE_NET_ID = JavaFinishConfigurationTranslator.CARTOGRAPHY_RECIPES.size();
     
     public static final ItemStack REFRESH_ITEM = new ItemStack(1, 127, new DataComponents(new HashMap<>()));
 

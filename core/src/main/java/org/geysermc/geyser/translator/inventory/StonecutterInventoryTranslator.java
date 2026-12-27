@@ -67,6 +67,11 @@ public class StonecutterInventoryTranslator extends AbstractBlockInventoryTransl
             return rejectRequest(request);
         }
 
+        // Bedrock can split a single quick move across several requests.
+        if (container.getItem(0).isEmpty()) {
+            return rejectRequest(request, false);
+        }
+
         ItemStack javaOutput = craftingData.output();
         int button = craftingData.buttonId();
 

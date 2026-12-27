@@ -55,6 +55,7 @@ import org.geysermc.geyser.session.cache.registry.RegistryEntryContext;
 import org.geysermc.geyser.session.cache.registry.RegistryEntryData;
 import org.geysermc.geyser.session.cache.registry.RegistryUnit;
 import org.geysermc.geyser.session.cache.registry.SimpleJavaRegistry;
+import org.geysermc.geyser.translator.protocol.java.entity.JavaDamageEventTranslator;
 import org.geysermc.geyser.session.dialog.Dialog;
 import org.geysermc.geyser.text.ChatDecoration;
 import org.geysermc.geyser.translator.level.BiomeTranslator;
@@ -92,7 +93,7 @@ public final class RegistryCache implements JavaRegistryProvider {
         register(JavaRegistries.PAINTING_VARIANT, context -> PaintingType.getByName(context.id()));
         register(JavaRegistries.TRIM_MATERIAL, TrimRecipe::readTrimMaterial);
         register(JavaRegistries.TRIM_PATTERN, TrimRecipe::readTrimPattern);
-        register(JavaRegistries.DAMAGE_TYPE, RegistryReader.UNIT);
+        register(JavaRegistries.DAMAGE_TYPE, JavaDamageEventTranslator::readDamageCause);
         register(JavaRegistries.DIALOG, Dialog::readDialog);
 
         register(JavaRegistries.CAT_VARIANT, VariantHolder.reader(CatEntity.BuiltInVariant.class, CatEntity.BuiltInVariant.BLACK));

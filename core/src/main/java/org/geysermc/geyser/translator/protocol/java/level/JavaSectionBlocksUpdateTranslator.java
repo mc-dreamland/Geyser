@@ -35,7 +35,9 @@ import org.geysermc.geyser.level.block.Blocks;
 import org.geysermc.geyser.level.block.type.Block;
 import org.geysermc.geyser.level.block.type.BlockState;
 import org.geysermc.geyser.level.block.type.SkullBlock;
+import org.geysermc.geyser.level.block.type.ShulkerBoxBlock;
 import org.geysermc.geyser.registry.BlockRegistries;
+import org.geysermc.geyser.translator.level.block.entity.BedrockChunkWantsBlockEntityTag;
 import org.geysermc.mcprotocollib.protocol.data.game.level.block.BlockChangeEntry;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.level.ClientboundSectionBlocksUpdatePacket;
 import org.geysermc.geyser.session.GeyserSession;
@@ -123,6 +125,10 @@ public class JavaSectionBlocksUpdateTranslator extends PacketTranslator<Clientbo
             // Otherwise, let's still store our reference to the item frame, but let the new block take precedence for now
         }
 
+        if (blockState.block() instanceof BedrockChunkWantsBlockEntityTag || blockState.block() instanceof ShulkerBoxBlock) {
+            blockState.block().updateBlock(session, blockState, position);
+            return;
+        }
         updateBlock(session, blockState, position, subChunkBlocksPacket, updateWaterlogged);
     }
 

@@ -40,7 +40,6 @@ import org.geysermc.geyser.inventory.Inventory;
 import org.geysermc.geyser.inventory.InventoryHolder;
 import org.geysermc.geyser.inventory.recipe.GeyserShapedRecipe;
 import org.geysermc.geyser.inventory.recipe.GeyserSmithingRecipe;
-import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.inventory.SmithingInventoryTranslator;
 import org.geysermc.geyser.translator.item.ItemTranslator;
@@ -162,7 +161,7 @@ public class JavaContainerSetSlotTranslator extends PacketTranslator<Clientbound
             }
 
             UUID uuid = UUID.randomUUID();
-            int newRecipeId = session.getLastRecipeNetId().incrementAndGet();
+            int newRecipeId = session.getLastRecipeNetId().getAndIncrement();
 
             ItemData[] ingredients = new ItemData[height * width];
             //construct ingredient list and clear slots on client
@@ -238,10 +237,6 @@ public class JavaContainerSetSlotTranslator extends PacketTranslator<Clientbound
         Inventory inventory = holder.inventory();
         session.setContainerOutputFuture(session.scheduleInEventLoop(() -> {
             GeyserItemStack template = inventory.getItem(SmithingInventoryTranslator.TEMPLATE);
-            if (!template.is(Items.NETHERITE_UPGRADE_SMITHING_TEMPLATE)) {
-                // Technically we should probably also do this for custom items, but last I checked Bedrock doesn't even support that.
-                return;
-            }
 
             GeyserItemStack input = inventory.getItem(SmithingInventoryTranslator.INPUT);
             GeyserItemStack material = inventory.getItem(SmithingInventoryTranslator.MATERIAL);
@@ -252,7 +247,7 @@ public class JavaContainerSetSlotTranslator extends PacketTranslator<Clientbound
                 && InventoryUtils.acceptsAsInput(session, recipe.base(), input)
                 && InventoryUtils.acceptsAsInput(session, recipe.addition(), material)
                 && InventoryUtils.acceptsAsInput(session, recipe.template(), template)) {
-                    // The client already recognizes this item.
+                    refreshSmithingMaterial(holder);
                     return;
                 }
             }
@@ -265,7 +260,7 @@ public class JavaContainerSetSlotTranslator extends PacketTranslator<Clientbound
                     ItemDescriptorWithCount.fromItem(ItemTranslator.translateToBedrock(session, material.getItemStack())),
                     ItemTranslator.translateToBedrock(session, output),
                     "smithing_table",
-                    session.getLastRecipeNetId().incrementAndGet()
+                    session.getLastRecipeNetId().getAndIncrement()
             );
 
             session.getSmithingRecipes().add(new GeyserSmithingRecipe(
@@ -281,14 +276,17 @@ public class JavaContainerSetSlotTranslator extends PacketTranslator<Clientbound
             craftPacket.setCleanRecipes(false);
             session.sendUpstreamPacket(craftPacket);
 
-            // Just set one of the slots to air, then right back to its proper item.
-            InventorySlotPacket slotPacket = new InventorySlotPacket();
-            slotPacket.setContainerId(ContainerId.UI);
-            slotPacket.setSlot(holder.translator().javaSlotToBedrock(SmithingInventoryTranslator.MATERIAL));
-            slotPacket.setItem(ItemData.AIR);
-            session.sendUpstreamPacket(slotPacket);
-
-            holder.updateSlot(SmithingInventoryTranslator.MATERIAL);
+            refreshSmithingMaterial(holder);
         }, 150, TimeUnit.MILLISECONDS));
+    }
+
+    private static void refreshSmithingMaterial(InventoryHolder<?> holder) {
+        // Bedrock checks recipes on slot changes, even if the recipe arrived after the item.
+        InventorySlotPacket slotPacket = new InventorySlotPacket();
+        slotPacket.setContainerId(ContainerId.UI);
+        slotPacket.setSlot(holder.translator().javaSlotToBedrock(SmithingInventoryTranslator.MATERIAL));
+        slotPacket.setItem(ItemData.AIR);
+        holder.session().sendUpstreamPacket(slotPacket);
+        holder.updateSlot(SmithingInventoryTranslator.MATERIAL);
     }
 }

@@ -25,10 +25,8 @@
 
 package org.geysermc.geyser.session.cache;
 
-import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
-import it.unimi.dsi.fastutil.Pair;
 import lombok.Getter;
 import lombok.Setter;
 import org.checkerframework.checker.nullness.qual.NonNull;
@@ -63,6 +61,7 @@ import org.geysermc.geyser.translator.protocol.java.level.JavaBlockDestructionTr
 import org.geysermc.geyser.util.BlockUtils;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.BlockBreakStage;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.GameMode;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.InteractAction;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.PlayerAction;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.AdventureModePredicate;
@@ -149,7 +148,7 @@ public class BlockBreakHandler {
      * See {@link JavaBlockDestructionTranslator} for usage and explanation
      */
     @Getter
-    private final Cache<Vector3i, Pair<Long, BlockBreakStage>> destructionStageCache = CacheBuilder.newBuilder()
+    private final Cache<Vector3i, DestructionProgress> destructionStageCache = CacheBuilder.newBuilder()
         .maximumSize(200)
         .expireAfterWrite(3, TimeUnit.MINUTES)
         .build();
@@ -260,6 +259,12 @@ public class BlockBreakHandler {
                     // so reset it and return since we've already broken the block
                     if (Objects.equals(lastMinedPosition, position)) {
                         lastMinedPosition = null;
+                        // Our break's pending server answer corrects this prediction. Once answered, nothing else would:
+                        // a client mining slower than we calculated (typical for custom items, which Bedrock mines at
+                        // speed 1) predicts after the answer, leaving an invisible block if the server kept it.
+                        if (session.isEmulatePost1_18Logic() && !session.getWorldCache().hasUnverifiedPrediction(position)) {
+                            BlockUtils.restoreCorrectBlock(session, position, session.getPlayerInventory().getHeldItemSlot());
+                        }
                         continue;
                     }
 
@@ -665,6 +670,9 @@ public class BlockBreakHandler {
         clearCurrentVariables();
         this.lastMinedPosition = null;
         this.destructionStageCache.invalidateAll();
+    }
+
+    public record DestructionProgress(long tick, BlockBreakStage stage, double displayedProgress, int rate) {
     }
 
     private static class BlockPredicateCache {

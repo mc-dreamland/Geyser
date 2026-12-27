@@ -49,17 +49,32 @@ import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponen
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponents;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.HolderSet;
+import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.slot.CompositeSlotDisplay;
 import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.slot.EmptySlotDisplay;
 import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.slot.ItemSlotDisplay;
 import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.slot.ItemStackSlotDisplay;
 import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.slot.SlotDisplay;
+import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.slot.TagSlotDisplay;
 
 import java.util.HashMap;
 import java.util.function.Supplier;
 
 @Data
 public class GeyserItemStack {
-    public static final GeyserItemStack EMPTY = new GeyserItemStack(null, Items.AIR_ID, 0, null); // session can be null because air is a vanilla item
+    // This sentinel is shared across sessions. Never retain changes made by a caller.
+    public static final GeyserItemStack EMPTY = new GeyserItemStack(null, Items.AIR_ID, 0, null) {
+        @Override
+        public DataComponents getOrCreateComponents() {
+            return new DataComponents(new HashMap<>());
+        }
+
+        @Override public void setAmount(int amount) {}
+        @Override public void add(int add) {}
+        @Override public void sub(int sub) {}
+        @Override public void setComponents(DataComponents components) {}
+        @Override public void setNetId(int netId) {}
+        @Override public void setBundleData(BundleCache.BundleData bundleData) {}
+    };
 
     @Nullable
     private final ComponentCache componentCache;
@@ -101,6 +116,19 @@ public class GeyserItemStack {
     }
 
     public static @NonNull GeyserItemStack from(@Nullable GeyserSession session, @NonNull SlotDisplay slotDisplay) {
+        while (slotDisplay instanceof CompositeSlotDisplay composite) {
+            if (composite.contents().isEmpty()) {
+                return EMPTY;
+            }
+            slotDisplay = composite.contents().get(0);
+        }
+        if (slotDisplay instanceof TagSlotDisplay tag) {
+            if (session == null) {
+                return EMPTY;
+            }
+            int[] ids = session.getTagCache().getRaw(new Tag<>(JavaRegistries.ITEM, tag.tag()));
+            return ids.length == 0 ? EMPTY : of(session, ids[0], 1);
+        }
         if (slotDisplay instanceof EmptySlotDisplay) {
             return GeyserItemStack.EMPTY;
         }

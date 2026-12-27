@@ -25,6 +25,9 @@
 
 package org.geysermc.geyser.network.netease;
 
+import org.geysermc.geyser.network.netease.packets.SetDimensionLocalTimePacket;
+import org.geysermc.geyser.network.netease.serializers.SetDimensionLocalTimeSerializer;
+
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockCodec;

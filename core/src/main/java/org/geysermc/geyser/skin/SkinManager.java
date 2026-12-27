@@ -57,7 +57,7 @@ import org.geysermc.mcprotocollib.protocol.data.game.entity.player.ResolvablePro
 import java.awt.*;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -72,8 +72,7 @@ public class SkinManager {
         .expireAfterAccess(1, TimeUnit.HOURS)
         .build();
     private static final UUID EMPTY_UUID = new UUID(0L, 0L);
-    public static final GameProfile EMPTY_PROFILE = new GameProfile((UUID) null, null);
-    public static final ResolvableProfile EMPTY_RESOLVABLE_PROFILE = new ResolvableProfile(EMPTY_PROFILE, null, null, null, null, false);
+    private static final Map<ResolvableProfile, CompletableFuture<GameProfile>> requestedProfiles = new ConcurrentHashMap<>();
 
     static final String GEOMETRY = new String(FileUtils.readAllBytes("bedrock/geometries/geo.json"), StandardCharsets.UTF_8);
 
@@ -185,7 +184,8 @@ public class SkinManager {
         SkinGeometry geometry = skinData.geometry();
         Color color = session.getWaypointCache().getWaypointColor(entity.getUuid()).orElse(Color.WHITE);
 
-        if (entity.getUuid().equals(session.getPlayerEntity().getUuid())) {
+        boolean self = entity.getUuid().equals(session.getPlayerEntity().getUuid());
+        if (self || !entity.isListed()) {
             PlayerListPacket.Entry updatedEntry = buildEntryManually(
                 session,
                 entity.getUuid(),
@@ -197,8 +197,12 @@ public class SkinManager {
                 color
             );
 
-            if (GameProtocol.isV860(session)) {
-                session.ensureInEventLoop(() -> PlayerListUtils.sendPlayerListAddAndConfirmSkinInEventLoop(session, updatedEntry));
+            if (!self) {
+                sendUnlistedSkin(session, entity, updatedEntry);
+            } else if (GameProtocol.is1_21_130orHigher(session.protocolVersion())) {
+                // The local player isn't in the Java player-list cache, so UPDATE_LISTED won't confirm its skin.
+                session.scheduleInEventLoop(() -> PlayerListUtils.sendPlayerListAddAndConfirmSkinInEventLoop(session, updatedEntry),
+                    100, TimeUnit.MILLISECONDS);
             } else {
                 PlayerListUtils.sendPlayerListAddAndConfirmSkin(session, updatedEntry);
             }
@@ -236,6 +240,37 @@ public class SkinManager {
         }
     }
 
+    /**
+     * NetEase clients only apply a skin after a player list ADD followed by ConfirmSkin. Entities the Java server
+     * doesn't list (e.g. NPCs) therefore need a player list entry that only exists while the skin is applied.
+     */
+    private static void sendUnlistedSkin(GeyserSession session, AvatarEntity entity, PlayerListPacket.Entry entry) {
+        if (!GameProtocol.isV860(session)) {
+            session.scheduleInEventLoop(() -> {
+                if (!session.isClosed() && entity.isValid()) {
+                    PlayerListUtils.sendPlayerListAddAndConfirmSkinInEventLoop(session, entry);
+                    PlayerListUtils.scheduleTemporaryEntryRemoval(session, entry);
+                }
+            }, 100, TimeUnit.MILLISECONDS);
+            return;
+        }
+
+        session.ensureInEventLoop(() -> {
+            // Must be checked before recording the skin, or the next spawn would be suppressed
+            if (session.isClosed() || !entity.isValid()) {
+                return;
+            }
+            switch (session.getEntityCache().prepareV860PlayerSkin(entity.getUuid(), entry.getSkin())) {
+                case SEND -> PlayerListUtils.sendPlayerListAddAndConfirmSkinInEventLoop(session, entry);
+                case REFRESH -> entity.refreshSkin(entry);
+                case SUPPRESS -> {
+                    return;
+                }
+            }
+            PlayerListUtils.scheduleTemporaryEntryRemoval(session, entry);
+        });
+    }
+
     private static SerializedSkin getSkin(GeyserSession session, String skinId, Skin skin, Cape cape, SkinGeometry geometry) {
         return SerializedSkin.builder()
             .skinId(skinId)
@@ -248,6 +283,7 @@ public class SkinManager {
             .fullSkinId(skinId)
             .persona(false)
             .geometryDataEngineVersion(session.getClientData().getGameVersion())
+            .overridingPlayerAppearance(true)
             .build();
     }
 
@@ -273,42 +309,31 @@ public class SkinManager {
             return CompletableFuture.completedFuture(cached);
         }
 
-        // The resolvable profile is dynamic - server wants the client (us) to retrieve the full GameProfile
-        // from Mojang's API
-
-        // The partial profile *should* always have either a name or a UUID, not both
-        CompletableFuture<GameProfile> completedProfileFuture;
-        if (partial.getName() != null) {
-            completedProfileFuture = SkinProvider.requestUUIDFromUsername(partial.getName())
-                .thenApply(uuid -> new GameProfile(uuid, partial.getName()));
-        } else {
-            completedProfileFuture = SkinProvider.requestUsernameFromUUID(partial.getId())
-                .thenApply(name -> new GameProfile(partial.getId(), name));
-        }
-
-        return completedProfileFuture
-            .thenCompose(nameAndUUID -> {
-                // Fallback to partial if anything goes wrong - should replicate vanilla Java client behaviour
-                if (nameAndUUID.getId() == null || nameAndUUID.getName() == null) {
-                    return CompletableFuture.completedFuture(partial);
-                }
-
-                return SkinProvider.requestTexturesFromUUID(nameAndUUID.getId())
-                    .thenApply(encoded -> {
-                        if (encoded == null) {
-                            return partial;
+        var pending = requestedProfiles.computeIfAbsent(profile, resolvableProfile -> {
+            CompletableFuture<GameProfile> future = (partial.getName() != null
+                    ? SkinProvider.requestUUIDFromUsername(partial.getName()).thenApply(uuid -> new GameProfile(uuid, partial.getName()))
+                    : SkinProvider.requestUsernameFromUUID(partial.getId()).thenApply(name -> new GameProfile(partial.getId(), name))
+                ).thenCompose(nameAndUUID -> {
+                        if (nameAndUUID.getId() == null || nameAndUUID.getName() == null) {
+                            return CompletableFuture.completedFuture(partial);
                         }
 
-                        List<GameProfile.Property> properties = new ArrayList<>();
-                        properties.add(new GameProfile.Property("textures", encoded));
-                        nameAndUUID.setProperties(properties);
-                        return nameAndUUID;
+                        return SkinProvider.requestTexturesFromUUID(nameAndUUID.getId())
+                            .thenApply(encoded -> {
+                                if (encoded == null) return partial;
+                                nameAndUUID.setProperties(List.of(new GameProfile.Property("textures", encoded)));
+                                return nameAndUUID;
+                            });
+                    })
+                    .thenApply(resolved -> {
+                        RESOLVED_PROFILES_CACHE.put(resolvableProfile, resolved);
+                        return resolved;
                     });
-            })
-            .thenApply(resolved -> {
-                RESOLVED_PROFILES_CACHE.put(profile, resolved);
-                return resolved;
-            });
+            return future;
+        });
+        // Cached provider lookups can complete synchronously, before computeIfAbsent returns.
+        pending.whenComplete((r, t) -> requestedProfiles.remove(profile, pending));
+        return pending;
     }
 
     public static GameProfile.@Nullable Texture getTextureDataFromProfile(GameProfile profile, GameProfile.TextureType type) {

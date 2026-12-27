@@ -46,6 +46,7 @@ import org.geysermc.geyser.entity.EntityDefinitions;
 import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.entity.type.ItemFrameEntity;
 import org.geysermc.geyser.entity.type.player.AvatarEntity;
+import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
 import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.inventory.Inventory;
 import org.geysermc.geyser.inventory.PlayerInventory;
@@ -63,6 +64,7 @@ import org.geysermc.geyser.level.block.type.Block;
 import org.geysermc.geyser.level.block.type.BlockState;
 import org.geysermc.geyser.level.block.type.ButtonBlock;
 import org.geysermc.geyser.level.block.type.CauldronBlock;
+import org.geysermc.geyser.level.block.type.BedBlock;
 import org.geysermc.geyser.level.block.type.DoorBlock;
 import org.geysermc.geyser.level.block.type.FlowerPotBlock;
 import org.geysermc.geyser.level.physics.Direction;
@@ -114,15 +116,9 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
         // Send book updates before opening inventories
         session.getBookEditCache().checkForSend();
 
-        // Bedrock can send this action before MobEquipmentPacket in the same tick.
-        // Synchronize the selected slot first so use/drop targets the correct Java item.
-        if (packet.getHotbarSlot() != session.getPlayerInventory().getHeldItemSlot()) {
-            session.switchHeldSlot(packet.getHotbarSlot());
-        }
-
-        if (packet.getTransactionType() == InventoryTransactionType.ITEM_RELEASE) {
-            GeyserItemStack heldItem = session.getPlayerInventory().getItemInHand();
-            String heldItemIdentifier = heldItem.isEmpty() ? "minecraft:air" : heldItem.asItem().javaIdentifier();
+        // Only these transactions encode the selected slot and can precede MobEquipmentPacket.
+        switch (packet.getTransactionType()) {
+            case ITEM_USE, ITEM_USE_ON_ENTITY, ITEM_RELEASE -> session.switchHeldSlot(packet.getHotbarSlot());
         }
 
         switch (packet.getTransactionType()) {
@@ -277,6 +273,13 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                          */
 
                         BlockState blockState = session.getGeyser().getWorldManager().blockAt(session, packet.getBlockPosition());
+                        var player = session.getPlayerEntity();
+                        player.setPendingBedInteraction(null);
+                        if (blockState.block() instanceof BedBlock) {
+                            Vector3i head = "head".equals(blockState.getValue(Properties.BED_PART)) ? packetBlockPosition
+                                    : packetBlockPosition.add(blockState.getValue(Properties.HORIZONTAL_FACING).getUnitVector());
+                            player.setPendingBedInteraction(new SessionPlayerEntity.PendingBedInteraction(head, 0.6875));
+                        }
 
                         // Buttons on Java Edition cannot be interacted with when they are powered
                         if (blockState.block() instanceof ButtonBlock && blockState.getValue(Properties.POWERED)) {

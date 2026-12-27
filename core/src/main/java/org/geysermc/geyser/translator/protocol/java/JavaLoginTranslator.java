@@ -56,11 +56,17 @@ public class JavaLoginTranslator extends PacketTranslator<ClientboundLoginPacket
 
     @Override
     public void translate(GeyserSession session, ClientboundLoginPacket packet) {
+        session.getRespawnState().reset();
+        boolean immediateRespawn = !packet.isEnableRespawnScreen();
+        session.getRespawnState().setImmediateRespawn(immediateRespawn);
         SessionPlayerEntity entity = session.getPlayerEntity();
         entity.setEntityId(packet.getEntityId());
 
         PlayerSpawnInfo spawnInfo = packet.getCommonPlayerSpawnInfo();
         JavaDimension newDimension = session.getRegistryCache().registry(JavaRegistries.DIMENSION_TYPE).byId(spawnInfo.getDimension());
+
+        // Discard the previous server's bars even when switching again before its first position.
+        session.getEntityCache().removeAllBossBars();
 
         // If the player is already initialized and a join game packet is sent, they
         // are swapping servers
@@ -74,8 +80,6 @@ public class JavaLoginTranslator extends PacketTranslator<ClientboundLoginPacket
 //                DimensionUtils.fastSwitchDimension(session, fakeDim);
 //            }
 
-            // Remove all bossbars
-            session.getEntityCache().removeAllBossBars();
             // Remove extra hearts, hunger, etc.
             entity.resetAttributes();
             entity.resetMetadata();
@@ -114,7 +118,7 @@ public class JavaLoginTranslator extends PacketTranslator<ClientboundLoginPacket
 
         // Send if client should show respawn screen
         GameRulesChangedPacket gamerulePacket = new GameRulesChangedPacket();
-        gamerulePacket.getGameRules().add(new GameRuleData<>("doimmediaterespawn", !packet.isEnableRespawnScreen()));
+        gamerulePacket.getGameRules().add(new GameRuleData<>("doimmediaterespawn", immediateRespawn));
         session.sendUpstreamPacket(gamerulePacket);
 
         session.setReducedDebugInfo(packet.isReducedDebugInfo());

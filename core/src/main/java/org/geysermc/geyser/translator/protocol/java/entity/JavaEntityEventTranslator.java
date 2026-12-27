@@ -100,6 +100,9 @@ public class JavaEntityEventTranslator extends PacketTranslator<ClientboundEntit
                 return;
 
             case LIVING_DEATH:
+                if (entity == session.getPlayerEntity()) {
+                    session.getRespawnState().onDeath();
+                }
                 entityEventPacket.setType(EntityEventType.DEATH);
                 if (entity instanceof ThrowableEggEntity egg) {
                     LevelEventPacket particlePacket = new LevelEventPacket();
