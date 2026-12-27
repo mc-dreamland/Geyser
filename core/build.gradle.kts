@@ -18,6 +18,7 @@ plugins {
 dependencies {
     constraints {
         implementation(libs.raknet) // Ensure protocol does not override the RakNet version
+        implementation(libs.network.transport.common) // Keep both Network modules on the same snapshot
     }
 
     api(projects.common)
