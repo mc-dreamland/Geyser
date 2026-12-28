@@ -88,7 +88,9 @@ public class ShulkerBoxItem extends BlockItem {
                     if (boxMapping.getJavaItem() instanceof PotionItem || boxMapping.getJavaItem() instanceof ArrowItem) {
                         PotionContents potionContents = boxComponents.get(DataComponentTypes.POTION_CONTENTS);
                         if (potionContents != null) {
-                            Potion potion = Potion.getByJavaId(potionContents.getPotionId());
+                            Potion potion = boxMapping.getJavaItem() instanceof PotionItem
+                                    ? Potion.bedrockDisplay(potionContents, session.protocolVersion())
+                                    : Potion.getByJavaId(potionContents.getPotionId());
                             if (potion != null) {
                                 bedrockData = potion.getBedrockId();
                             }

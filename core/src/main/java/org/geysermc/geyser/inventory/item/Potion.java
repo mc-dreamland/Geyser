@@ -27,6 +27,9 @@ package org.geysermc.geyser.inventory.item;
 
 import lombok.Getter;
 import org.checkerframework.checker.nullness.qual.Nullable;
+import org.geysermc.geyser.level.EffectType;
+import org.geysermc.geyser.network.GameProtocol;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.MobEffectInstance;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.PotionContents;
 
 import java.util.Collections;
@@ -116,6 +119,63 @@ public enum Potion {
             return VALUES[javaId];
         }
         return null;
+    }
+
+    /**
+     * Bedrock selects a bottle texture by aux value, not by RGB. Only approximate custom
+     * water bottles and potions without a base; a real base also controls native effect text.
+     * Never use this visual substitute for Java components, recipes or tipped arrows.
+     */
+    public static @Nullable Potion bedrockDisplay(PotionContents contents, int protocolVersion) {
+        Potion base = contents.getPotionId() == -1 ? WATER : getByJavaId(contents.getPotionId());
+        if (base != WATER || !GameProtocol.is1_21_130orHigher(protocolVersion)) {
+            return base;
+        }
+
+        int color = contents.getCustomColor();
+        if (color == -1) {
+            if (contents.getCustomEffects().isEmpty()) {
+                return WATER;
+            }
+            color = mixedEffectColor(contents);
+        }
+
+        Potion closest = null;
+        int bestDistance = Integer.MAX_VALUE;
+        for (Potion candidate : VALUES) {
+            // Luck maps to extended mundane on Bedrock. All the no-effect bases look like water.
+            if (candidate.javaColor == ArrowParticleColors.NONE || candidate == LUCK) {
+                continue;
+            }
+            int red = ((color >> 16) & 255) - (candidate.javaColor >> 16);
+            int green = ((color >> 8) & 255) - ((candidate.javaColor >> 8) & 255);
+            int blue = (color & 255) - (candidate.javaColor & 255);
+            int distance = red * red + green * green + blue * blue;
+            if (distance < bestDistance) {
+                closest = candidate;
+                bestDistance = distance;
+                if (distance == 0) {
+                    break;
+                }
+            }
+        }
+        return closest;
+    }
+
+    private static int mixedEffectColor(PotionContents contents) {
+        int red = 0, green = 0, blue = 0, total = 0;
+        for (MobEffectInstance effect : contents.getCustomEffects()) {
+            if (!effect.getDetails().isShowParticles()) {
+                continue;
+            }
+            int color = EffectType.fromJavaEffect(effect.getEffect()).getColor();
+            int weight = effect.getDetails().getAmplifier() + 1;
+            red += (color >> 16) * weight;
+            green += ((color >> 8) & 255) * weight;
+            blue += (color & 255) * weight;
+            total += weight;
+        }
+        return total == 0 ? 0 : (red / total << 16) | (green / total << 8) | (blue / total);
     }
 
     public static @Nullable Potion getByBedrockId(int bedrockId) {
