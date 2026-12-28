@@ -427,21 +427,23 @@ public final class ItemTranslator {
     }
 
     public static String getPotionName(PotionContents contents, ItemMapping mapping, String language) {
-        String customPotionName = contents.getCustomName();
-        Potion potion = Potion.getByJavaId(contents.getPotionId());
-
-        if (customPotionName != null) {
-            // "custom_name" tag in "potion_contents" component
-            return MessageTranslator.convertMessage(
-                Component.translatable(mapping.getJavaItem().translationKey() + ".effect." + customPotionName),
-                language);
+        String name = contents.getCustomName();
+        if (name == null) {
+            Potion base = Potion.getByJavaId(contents.getPotionId());
+            boolean customEffects = !contents.getCustomEffects().isEmpty();
+            if (base == null || (base == Potion.WATER && (customEffects || contents.getCustomColor() != -1))) {
+                // Do not label a custom bottle as water or as the potion used for its texture.
+                name = "empty";
+            } else if (customEffects) {
+                name = base.name().toLowerCase(Locale.ROOT);
+                if (name.startsWith("strong_") || name.startsWith("long_")) {
+                    name = name.substring(name.indexOf('_') + 1);
+                }
+            } else {
+                return null;
+            }
         }
-        if (!contents.getCustomEffects().isEmpty()) {
-            // Make a name when has custom effects
-            String potionName = potion == null ? "empty" : potion.toString().toLowerCase(Locale.ROOT);
-            return MessageTranslator.convertMessage(Component.translatable(mapping.getJavaItem().translationKey() + ".effect." + potionName), language);
-        }
-        return null;
+        return MinecraftLocale.getLocaleString(mapping.getJavaItem().translationKey() + ".effect." + name, language);
     }
 
     private static void addAdvancedTooltips(@Nullable DataComponents components, BedrockItemBuilder builder, Item item, String language) {
@@ -589,8 +591,8 @@ public final class ItemTranslator {
             if (!customNameOnly) {
                 if (mapping.getJavaItem() instanceof PotionItem) {
                     PotionContents potionContents = components.get(DataComponentTypes.POTION_CONTENTS);
-                    if (potionContents != null) {
-                        String potionName = getPotionName(potionContents, mapping, session.locale()); // TODO also test this
+                    if (potionContents != null && (potionContents.getCustomName() != null || components.get(DataComponentTypes.ITEM_NAME) == null)) {
+                        String potionName = getPotionName(potionContents, mapping, session.locale());
                         if (potionName != null) {
                             return ChatColor.RESET + ChatColor.ESCAPE + translationColor + potionName;
                         }

@@ -51,7 +51,7 @@ public class PotionItem extends Item {
         if (potionContents != null) {
             ItemDefinition customItemDefinition = CustomItemTranslator.getCustomItem(components, mapping);
             if (customItemDefinition == null) {
-                Potion potion = Potion.getByJavaId(potionContents.getPotionId());
+                Potion potion = Potion.bedrockDisplay(potionContents, session.protocolVersion());
                 if (potion != null) {
                     return ItemData.builder()
                             .definition(mapping.getBedrockDefinition())

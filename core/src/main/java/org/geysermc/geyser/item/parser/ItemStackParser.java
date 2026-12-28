@@ -48,6 +48,7 @@ import org.geysermc.geyser.translator.item.ItemTranslator;
 import org.geysermc.geyser.translator.level.block.entity.SkullBlockEntityTranslator;
 import org.geysermc.geyser.util.MinecraftKey;
 import org.geysermc.mcprotocollib.protocol.data.game.Holder;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.Effect;
 import org.geysermc.mcprotocollib.protocol.data.game.item.ItemStack;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.BannerPatternLayer;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.CustomModelData;
@@ -56,6 +57,8 @@ import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponen
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponents;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.Fireworks;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.ItemEnchantments;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.MobEffectDetails;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.MobEffectInstance;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.PotionContents;
 
 import java.util.ArrayList;
@@ -104,6 +107,32 @@ public final class ItemStackParser {
             return Items.AIR_ID;
         }
         return item.javaId();
+    }
+
+    private static List<MobEffectInstance> parsePotionEffects(NbtMap map) {
+        List<NbtMap> effects = map.getList("custom_effects", NbtType.COMPOUND, List.of());
+        if (effects.isEmpty()) {
+            return List.of();
+        }
+
+        List<MobEffectInstance> result = new ArrayList<>(effects.size());
+        for (NbtMap entry : effects) {
+            String id = entry.getString("id");
+            if (!MinecraftKey.isVanilla(id)) {
+                continue;
+            }
+            String name = id.substring(id.indexOf(':') + 1);
+            for (Effect effect : Effect.VALUES) {
+                if (effect.name().equalsIgnoreCase(name)) {
+                    boolean particles = entry.getBoolean("show_particles", true);
+                    int amplifier = entry.get("amplifier") instanceof Number number ? number.intValue() & 255 : 0;
+                    result.add(new MobEffectInstance(effect, new MobEffectDetails(amplifier, entry.getInt("duration"),
+                            entry.getBoolean("ambient"), particles, entry.getBoolean("show_icon", particles), null)));
+                    break;
+                }
+            }
+        }
+        return result;
     }
 
     private static ItemEnchantments parseEnchantments(GeyserSession session, NbtMap map) {
@@ -177,9 +206,8 @@ public final class ItemStackParser {
         register(DataComponentTypes.POTION_CONTENTS, NbtMap.class, (session, map) -> {
             Potion potion = Potion.getByJavaIdentifier(map.getString("potion"));
             int customColour = map.getInt("custom_color", -1);
-            // Not reading custom effects
             String customName = map.getString("custom_name", null);
-            return new PotionContents(potion == null ? -1 : potion.ordinal(), customColour, List.of(), customName);
+            return new PotionContents(potion == null ? -1 : potion.ordinal(), customColour, parsePotionEffects(map), customName);
         });
         registerSimple(DataComponentTypes.PROFILE, NbtMap.class, SkullBlockEntityTranslator::parseResolvableProfile);
         register(DataComponentTypes.STORED_ENCHANTMENTS, NbtMap.class, ItemStackParser::parseEnchantments);

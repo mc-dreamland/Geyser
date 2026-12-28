@@ -62,7 +62,7 @@ public class ThrownPotionEntity extends ThrowableItemEntity {
             if (components != null) {
                 PotionContents potionContents = components.get(DataComponentTypes.POTION_CONTENTS);
                 if (potionContents != null) {
-                    Potion potion = Potion.getByJavaId(potionContents.getPotionId());
+                    Potion potion = Potion.bedrockDisplay(potionContents, session.protocolVersion());
                     if (potion != null) {
                         dirtyMetadata.put(EntityDataTypes.AUX_VALUE_DATA, potion.getBedrockId());
                         setFlag(EntityFlag.ENCHANTED, !NON_ENCHANTED_POTIONS.contains(potion));

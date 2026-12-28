@@ -76,6 +76,8 @@ public enum EffectType {
     BAD_LUCK(0, Effect.UNLUCK, 0xC0A44D),
     DOLPHINS_GRACE(0, Effect.DOLPHINS_GRACE, 0x88A3BE);
 
+    private static final EffectType[] VALUES = values();
+
     private final int bedrockId;
     private final Effect javaEffect;
     private final int color;
@@ -87,7 +89,7 @@ public enum EffectType {
     }
 
     public static EffectType fromJavaEffect(Effect effect) {
-        for (EffectType type : values()) {
+        for (EffectType type : VALUES) {
             if (type.getJavaEffect() == effect) {
                 return type;
             }
@@ -97,7 +99,7 @@ public enum EffectType {
 
     public static EffectType fromColor(int color) {
         color = color & 0xFFFFFF; // Ignore alpha channel
-        for (EffectType type : values()) {
+        for (EffectType type : VALUES) {
             if (type.getColor() == color) {
                 return type;
             }
